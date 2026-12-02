@@ -17,6 +17,7 @@ body:
         - fix --message
         - fix --message --write
         - list
+        - resolve
         - other
     validations:
       required: true
