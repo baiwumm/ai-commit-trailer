@@ -27,3 +27,14 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
       - run: node --test
+
+  # Aggregate check for the branch ruleset: matrix jobs surface as
+  # "test (22)" / "test (24)", and a required-status-check rule needs one stable name.
+  ci:
+    name: ci
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "all matrix nodes passed"
