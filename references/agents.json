@@ -33,6 +33,21 @@
       "checkedAt": "2026-12-02"
     },
     {
+      "id": "freebuff",
+      "name": "Freebuff",
+      "email": "noreply@freebuff.com",
+      "aliases": ["freebuff", "free buff", "freebuff desktop"],
+      "patterns": ["^free ?buff( (desktop|agent|cli))?( v?\\d[\\w.-]*)?$"],
+      "linked": "documented",
+      "sources": [
+        "https://api.github.com/search/commits?q=%22Co-authored-by%3A%20FreeBuff%22 — 731 public commits carry Co-authored-by: Freebuff <noreply@freebuff.com>",
+        "https://github.com/jimmy-code-create/mewzak/commit/01bec4df19a83b7b219d26419c1e578fefa3c38b — observed trailer: Co-authored-by: Freebuff <noreply@freebuff.com>",
+        "https://github.com/chaoss/disclosure/blob/main/detection/trailer/trailer_test.go — community attribution tooling recognizes noreply@freebuff.com"
+      ],
+      "note": "Distinct from the Codebuff <noreply@codebuff.com> entry; the trailer email selects. The Codebuff desktop app (npm scope @codebuff, code-signed by Codebuff's founder) ships this identity, but it is absent from the public vendor repo — observed in commits, vendor source unconfirmed. Account linkage not observed as of 2026-12-02.",
+      "checkedAt": "2026-12-02"
+    },
+    {
       "id": "pi",
       "name": "pi",
       "email": "noreply@pi.dev",
@@ -494,6 +509,22 @@
         "https://github.com/Rf3741/hegemony-1945/commit/a6cb649b4a224f758c8982b5d28383b19808bd50 — observed Co-Authored-By: Kilo Code <noreply@kilocode.ai>"
       ],
       "note": "Observed in public commits; some community reports say Kilo Code does not sign by default, so the trailer may come from agent instructions rather than the CLI. Account linkage not observed as of 2026-12-02: GraphQL authors.user is null on sampled public commits, including the cited one.",
+      "checkedAt": "2026-12-02"
+    },
+    {
+      "id": "stepfun",
+      "name": "StepFun",
+      "email": "noreply@stepfun.com",
+      "aliases": ["stepfun", "stepcode", "stepfun stepcode", "step code"],
+      "patterns": ["^step ?fun( (code|agent|cli|desktop))?( v?\\d[\\w.-]*)?$", "^step[- ]?\\d[\\w. -]*$"],
+      "linked": "documented",
+      "sources": [
+        "https://api.github.com/search/commits?q=%22noreply%40stepfun.com%22 — 116 public commits carry the address; the model-name form Step 5 Preview (83) dominates the plain StepFun (17)",
+        "https://github.com/sacrtap/customer_platform_vk/commit/a6f338626a97336fb00afd8cce5f42fe436ed9e5 — observed trailer: Co-authored-by: StepFun <noreply@stepfun.com>",
+        "https://github.com/haiggoh/resume-interrupted/commit/80f244ee9577394612bf365eaf61cabf5b13a13b — observed trailer: Co-authored-by: Step 5 Preview <noreply@stepfun.com>",
+        "https://github.com/franckrasolo/dotfiles.nix/blob/main/.config/git/trailers/assistants.txt — community trailers list maps StepFun to noreply@stepfun.com"
+      ],
+      "note": "StepFun's coding-agent identity; the StepCode desktop app is code-signed by Shanghai StepFun Intelligent Technology. Observed trailers use the active model name (e.g. Step 5 Preview) more often than the product name, so normalization folds them to StepFun and the model belongs in Assisted-by. Whether the StepCode app writes the trailer by default is unconfirmed. Account linkage not observed as of 2026-12-02.",
       "checkedAt": "2026-12-02"
     }
   ]

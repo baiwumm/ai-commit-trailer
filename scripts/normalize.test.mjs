@@ -411,12 +411,29 @@ test('fix resolves the expanded registry identities', () => {
     ['Junie <noreply@jetbrains.com>', 'Junie <noreply@jetbrains.com>'],
     ['CodeBuddy <noreply@codebuddy.ai>', 'CodeBuddy <noreply@codebuddy.ai>'],
     ['Kilo Code <noreply@kilocode.ai>', 'Kilo Code <noreply@kilocode.ai>'],
+    ['Freebuff <noreply@freebuff.com>', 'Freebuff <noreply@freebuff.com>'],
+    ['FreeBuff <noreply@freebuff.com>', 'Freebuff <noreply@freebuff.com>'],
+    ['StepFun <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
+    ['Step 5 Preview <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
+    ['StepCode <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
   ];
   for (const [input, expected] of cases) {
     const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
     assert.equal(r.status, 0, input);
     assert.equal(r.stdout, `fix: x\n\nCo-authored-by: ${expected}\n`, input);
   }
+});
+
+test('fix folds StepCode name-only trailers to the StepFun identity', () => {
+  const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: StepCode\n');
+  assert.match(r.stdout, /Co-authored-by: StepFun <noreply@stepfun\.com>/);
+});
+
+test('keeps a human named Step away from the StepFun entry', () => {
+  const msg = 'fix: x\n\nCo-authored-by: Step 1 <step.person@gmail.com>\n';
+  const r = run(['fix', '--message', '-'], msg);
+  assert.equal(r.stdout, msg);
+  assert.match(r.stderr, /possibly a human co-author/);
 });
 
 test('fix distinguishes Copilot CLI/App from the legacy GitHub Copilot identity', () => {
