@@ -12,7 +12,7 @@ const LINKED = new Set(['verified', 'documented', 'inferred']);
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 test('registry schema version is current', () => {
-  assert.equal(registry.schemaVersion, 3);
+  assert.equal(registry.schemaVersion, 4);
   assert.match(registry.updated, DATE);
 });
 
@@ -34,6 +34,10 @@ test('ids are unique and emails are well-formed', () => {
   assert.equal(new Set(ids).size, ids.length);
   for (const agent of registry.agents) {
     assert.match(agent.email, EMAIL, `${agent.id} email`);
+    for (const alt of agent.emails ?? []) {
+      assert.match(alt, EMAIL, `${agent.id} alternate email ${alt}`);
+      assert.notEqual(alt.toLowerCase(), agent.email.toLowerCase(), `${agent.id} alternate duplicates the canonical email`);
+    }
   }
 });
 
