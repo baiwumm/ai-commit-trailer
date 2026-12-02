@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 22
+      # a release tag should never ship a state the test suite rejects
+      - name: Test
+        run: node --test
       - name: Verify tag sits on main
         run: |
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
