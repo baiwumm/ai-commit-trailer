@@ -9,7 +9,7 @@
 | `Generated-by` | Nobody (plain text) | Declares the change was almost entirely tool-generated (Mesa convention) | No |
 | `Signed-off-by` | DCO checkers | A legal sign-off, not AI disclosure | Yes, but the meaning is entirely different |
 
-**Only `Co-authored-by` is parsed by GitHub.** It appears in the commit page's multi-author area, counts toward the repository's Contributors, and enters personal contribution graphs. Other trailers such as `Assisted-by` are only visible in the raw `git log`; GitHub's UI does not display them at all.
+**Only `Co-authored-by` is parsed by GitHub.** It appears in the commit page's multi-author area, counts toward the repository's Contributors, and enters personal contribution graphs. Other trailers such as `Assisted-by` are not parsed or linked: they show up only as raw text when a commit message is expanded, never as profile or contributor data.
 
 ## How GitHub recognizes `Co-authored-by`
 

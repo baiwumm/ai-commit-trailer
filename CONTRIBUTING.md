@@ -21,7 +21,7 @@ maintainer as described in that document.
 
 ## Development
 
-Requirements: Node 18 or newer and a working `git`. CI runs on Node 22 and 24.
+Requirements: Node 20 or newer and git 2.24 or newer (`check --range` uses `git log --end-of-options`). CI runs on Node 22 and 24.
 
 ```bash
 node --test
