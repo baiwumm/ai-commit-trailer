@@ -1,18 +1,330 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadRegistry, resolveAgent, classifyCoAuthor } from './normalize.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'normalize.mjs');
+const registry = loadRegistry();
 
-function run(args, input) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { input, encoding: 'utf8' });
+function run(args, input, opts = {}) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { input, encoding: 'utf8', ...opts });
 }
 
-const CLEAN = 'feat: x\n\nBody.\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\n';
+const T = 'trae-agent@users.noreply.github.com';
+const CLEAN = `feat: x\n\nBody.\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`;
+
+// --- registry-driven unit tests (no subprocess) ---
+
+// One product may write several GitHub identities; these names are shared by
+// design and resolve ambiguously on purpose (the trailer email decides).
+const SHARED_NAMES = new Set(['copilot', 'github copilot']);
+
+test('every canonical name resolves uniquely to its own entry', () => {
+  for (const agent of registry) {
+    const { agent: hit, ambiguous } = resolveAgent(agent.name, '', registry);
+    if (SHARED_NAMES.has(agent.name.toLowerCase())) {
+      assert.ok(ambiguous, `${agent.name} is expected to be shared and ambiguous`);
+    } else {
+      assert.equal(hit?.id, agent.id, `${agent.name} -> ${hit?.id ?? 'nothing'}${ambiguous ? ' (ambiguous)' : ''}`);
+    }
+  }
+});
+
+test('every alias matches at least its own entry', () => {
+  for (const agent of registry) {
+    for (const alias of agent.aliases) {
+      const matches = registry.filter((a) => a.aliases.includes(alias) || a.regexes.some((re) => re.test(alias)));
+      assert.ok(matches.some((m) => m.id === agent.id), `${agent.id} alias ${alias}`);
+    }
+  }
+});
+
+test('the github noreply login decides human-likeness, not the domain', () => {
+  const human = classifyCoAuthor('Jules <jules.dupont@users.noreply.github.com>', registry);
+  assert.equal(human.humanLike, true, 'a personal users.noreply address is not the bot');
+  const botVariant = classifyCoAuthor('Devin <devin-ai-integration[bot]@users.noreply.github.com>', registry);
+  assert.equal(botVariant.humanLike, false, 'the login-only bot form is still the bot');
+  const vendorVariant = classifyCoAuthor('Claude <claude@anthropic.com>', registry);
+  assert.equal(vendorVariant.humanLike, false, 'a same-vendor-domain address is a variant');
+});
+
+test('a known email resolves even under an unknown display name', () => {
+  for (const [name, email, id] of [
+    ['Sonnet 4.5', 'noreply@anthropic.com', 'claude-code'],
+    ['GPT-5', 'noreply@openai.com', 'codex'],
+    ['Trae SOLO', T, 'trae'],
+    ['Devin', 'noreply@cognition.ai', 'devin'],
+  ]) {
+    const { agent } = classifyCoAuthor(`${name} <${email}>`, registry);
+    assert.equal(agent?.id, id, `${name} <${email}>`);
+  }
+});
+
+// --- CLI: check --message ---
+
+test('check passes a clean message', () => {
+  const r = run(['check', '--message', '-'], CLEAN);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /OK/);
+});
+
+test('check errors on missing email', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: ZCode\n');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /missing-email/);
+});
+
+test('check lists candidates when an ambiguous name has no email', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Copilot\n');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /missing-email/);
+  assert.match(r.stdout, /candidates: GitHub Copilot <copilot@github\.com> or Copilot <223556219\+Copilot@users\.noreply\.github\.com>/);
+});
+
+test('check errors on malformed email', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: ZCode <agent@zcode>\n');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /invalid-email/);
+});
+
+test('check errors on an empty co-author value', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nSigned-off-by: H <h@example.com>\nCo-authored-by:\n');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /missing-email/);
+});
+
+test('check errors on a co-author outside the final trailer block', () => {
+  const r = run(['check', '--message', '-'], `fix: x\nBody\nCo-authored-by: Trae <${T}>\n`);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /not-in-trailer-block/);
+});
+
+test('check errors when trailers are glued to the subject line', () => {
+  // git interpret-trailers treats this as having no trailer block; so must we.
+  const r = run(['check', '--message', '-'], `fix: x\nCo-authored-by: Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /not-in-trailer-block/);
+});
+
+test('check accepts a colon without a following space, like git', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by:Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /OK/);
+});
+
+test('check accepts folded continuation lines inside the trailer block', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nSigned-off-by: H <h@example.com>\n  folded continuation\nCo-authored-by: Trae <${T}>\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /missing-assisted-by/);
+});
+
+test('check warns on non-canonical name even when the email matches', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by: Trae Agent <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /non-canonical-name/);
+});
+
+test('check warns possible-human instead of suggesting a rewrite', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Claude <claude.dupont@example.com>\n');
+  assert.match(r.stdout, /possible-human/);
+  assert.doesNotMatch(r.stdout, /non-canonical-email/);
+});
+
+test('check keeps a human on the shared noreply domain out of the rewrite path', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Jules <jules.dupont@users.noreply.github.com>\n');
+  assert.match(r.stdout, /possible-human/);
+  assert.doesNotMatch(r.stdout, /google-labs-jules/);
+});
+
+test('check warns ambiguous-identity without guessing between identities', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Copilot <copilot.person@gmail.com>\n');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /ambiguous-identity/);
+  assert.doesNotMatch(r.stdout, /possible-human/);
+});
+
+test('check warns when an AI co-author has no Assisted-by', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by: Trae <${T}>\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /missing-assisted-by/);
+});
+
+test('--require-assisted-by makes the missing disclosure an error', () => {
+  const r = run(['check', '--message', '-', '--require-assisted-by'], `fix: x\n\nCo-authored-by: Trae <${T}>\n`);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /missing-assisted-by/);
+});
+
+test('check flags an Assisted-by value without host:model, without a second mismatch warning', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Qoder <noreply@qoder.com>\nAssisted-by: Qoder\n');
+  assert.match(r.stdout, /assisted-by-format/);
+  assert.doesNotMatch(r.stdout, /assisted-by-host-mismatch/);
+});
+
+test('check reports dependency bots as info, not warnings', () => {
+  const msg = 'fix: x\n\nCo-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\n';
+  const plain = run(['check', '--message', '-'], msg);
+  assert.equal(plain.status, 0);
+  assert.doesNotMatch(plain.stdout, /unknown-agent/);
+  assert.match(run(['check', '--message', '-', '--verbose'], msg).stdout, /known-automation/);
+  const strict = run(['check', '--message', '-', '--strict'], msg);
+  assert.equal(strict.status, 0);
+  assert.doesNotMatch(strict.stdout, /missing-assisted-by/);
+  const renovate = run(['check', '--message', '-', '--verbose'], 'fix: x\n\nCo-authored-by: renovate[bot] <renovate[bot]@users.noreply.github.com>\n');
+  assert.match(renovate.stdout, /known-automation/);
+});
+
+test('check flags an Assisted-by host that matches no AI co-author', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Claude Code:Opus\n`);
+  assert.match(r.stdout, /assisted-by-host-mismatch/);
+});
+
+test('check does not demand Assisted-by for human-only co-authors', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Human <human@example.com>\n');
+  assert.doesNotMatch(r.stdout, /missing-assisted-by/);
+});
+
+test('check warns on an Assisted-by line outside the trailer block', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nAssisted-by: Trae Agent:GLM-4.6\n\nCo-authored-by: Trae <${T}>\n`);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /assisted-by-outside-block/);
+  assert.match(r.stdout, /missing-assisted-by/);
+});
+
+test('check warns on near-miss attribution keys', () => {
+  const spaced = run(['check', '--message', '-'], `fix: x\n\nCo-authored by: Trae <${T}>\n`);
+  assert.match(spaced.stdout, /wrong-trailer-key/);
+  const glued = run(['check', '--message', '-'], `fix: x\n\nCoauthored-by: Trae <${T}>\n`);
+  assert.match(glued.stdout, /wrong-trailer-key/);
+  const dco = run(['check', '--message', '-'], 'fix: x\n\nCo-developed-by: iFlow <noreply@iflow.cn>\n');
+  assert.match(dco.stdout, /wrong-trailer-key/);
+});
+
+test('check --strict fails on warnings', () => {
+  const r = run(['check', '--message', '-', '--strict'], `fix: x\n\nCo-authored-by: Trae Agent <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(r.status, 1);
+});
+
+test('check flags model-in-name for resolved AI agents', () => {
+  const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by: Trae (GLM-4.6) <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.match(r.stdout, /model-in-name/);
+});
+
+test('check does not flag parentheses in an unresolved human name', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Zhang San (Legal) <zhang@example.com>\n');
+  assert.doesNotMatch(r.stdout, /model-in-name/);
+});
+
+test('check hides info notes unless --verbose', () => {
+  const msg = 'fix: x\n\nCo-authored-by: ZCode <noreply@zcode.ai>\nAssisted-by: ZCode:x\n';
+  const plain = run(['check', '--message', '-'], msg);
+  const verbose = run(['check', '--message', '-', '--verbose'], msg);
+  assert.doesNotMatch(plain.stdout, /unverified-link/);
+  assert.match(verbose.stdout, /unverified-link/);
+});
+
+test('check prints OK, not a count line, for messages without findings', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nJust prose.\n');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^OK/m);
+  assert.doesNotMatch(r.stdout, /error\(s\)/);
+});
+
+test('check diagnostics do not leak escape sequences from message content', () => {
+  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: \x1b[31mRED\x1b[0m <x@y.io>\n');
+  assert.doesNotMatch(r.stdout, /\x1b\[31m/);
+  assert.match(r.stdout, /\\x1b\[31m/);
+});
+
+test('check rejects a flag swallowed as --message value', () => {
+  const r = run(['check', '--message', '--strict'], '');
+  assert.equal(r.status, 2);
+  assert.doesNotMatch(r.stderr, /ENOENT/);
+});
+
+test('check rejects --range and --message together', () => {
+  const r = run(['check', '--range', 'HEAD', '--message', '-'], CLEAN);
+  assert.equal(r.status, 2);
+});
+
+test('unknown flags and extra arguments are errors, not silence', () => {
+  const typo = run(['check', '--message', '-', '--strcit'], `fix: x\n\nCo-authored-by: Trae Agent <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(typo.status, 2);
+  assert.match(typo.stderr, /Unknown argument/);
+  const extra = run(['list', 'foo']);
+  assert.equal(extra.status, 2);
+});
+
+test('a broken registry exits 2 with a readable message, not a stack', () => {
+  for (const [label, mutate] of [
+    ['json syntax error', () => '{ "agents": [ {"id": "x",}, ] }'],
+    ['invalid pattern', () => JSON.stringify({ ...registryRaw(), agents: registryRaw().agents.map((a, i) => (i === 0 ? { ...a, patterns: ['^trae('] } : a)) })],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-reg-'));
+    try {
+      mkdirSync(join(dir, 'scripts'));
+      mkdirSync(join(dir, 'references'));
+      copyFileSync(SCRIPT, join(dir, 'scripts', 'normalize.mjs'));
+      writeFileSync(join(dir, 'references', 'agents.json'), mutate());
+      const r = spawnSync(process.execPath, [join(dir, 'scripts', 'normalize.mjs'), 'check', '--message', '-'],
+        { input: 'fix: x\n', encoding: 'utf8' });
+      assert.equal(r.status, 2, label);
+      assert.doesNotMatch(r.stderr, /^\s+at /m, label);
+      assert.match(r.stderr, /registry/i, label);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+function registryRaw() {
+  return JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'references', 'agents.json'), 'utf8'));
+}
+
+test('UTF-16 input from PowerShell redirection is decoded, so bad trailers still fail', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-enc-'));
+  try {
+    const file = join(dir, 'msg.txt');
+    writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('fix: x\n\nCo-authored-by: ZCode\n', 'utf16le')]));
+    const r = run(['check', '--message', file]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /missing-email/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a UTF-8 BOM is ignored', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-enc-'));
+  try {
+    const file = join(dir, 'msg.txt');
+    writeFileSync(file, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('fix: x\n\nCo-authored-by: ZCode\n', 'utf8')]));
+    const r = run(['check', '--message', file]);
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /missing-email/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('binary garbage with NUL bytes exits 2 with guidance', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-enc-'));
+  try {
+    const file = join(dir, 'msg.txt');
+    writeFileSync(file, Buffer.from([0x66, 0x00, 0x69, 0x00, 0x78, 0x00]));
+    const r = run(['check', '--message', file]);
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /NUL|UTF-16/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- CLI: fix --message ---
 
 test('fix keeps human co-authors whose email is outside the vendor domain', () => {
   const msg = 'fix: x\n\nCo-authored-by: Claude Dupont <claude.dupont@example.com>\nCo-authored-by: Pi <pi.person@gmail.com>\n';
@@ -22,34 +334,69 @@ test('fix keeps human co-authors whose email is outside the vendor domain', () =
   assert.match(r.stderr, /possibly a human co-author/);
 });
 
+test('fix keeps a human whose login differs on the shared noreply domain', () => {
+  const msg = 'fix: x\n\nCo-authored-by: Jules <jules.dupont@users.noreply.github.com>\n';
+  const r = run(['fix', '--message', '-'], msg);
+  assert.equal(r.stdout, msg);
+  assert.doesNotMatch(r.stdout, /google-labs-jules/);
+});
+
 test('fix normalizes a name-only agent trailer', () => {
   const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae\n');
   assert.equal(r.status, 0);
   assert.match(r.stdout, /Co-authored-by: Trae <trae-agent@users\.noreply\.github\.com>/);
 });
 
-test('fix normalizes a vendor-domain email variant', () => {
+test('fix resolves Copilot CLI and App to the bot identity, Copilot alone stays ambiguous', () => {
+  const cli = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Copilot CLI\n');
+  assert.equal(cli.stdout, 'fix: x\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n');
+  const ghCli = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: GitHub Copilot CLI\n');
+  assert.equal(ghCli.stdout, 'fix: x\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n');
+  const bare = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Copilot\n');
+  assert.equal(bare.stdout, 'fix: x\n\nCo-authored-by: Copilot\n');
+  assert.match(bare.stderr, /Ambiguous identity/);
+});
+
+test('fix resolves a known email under a model or variant display name', () => {
+  const cases = [
+    ['Sonnet 4.5 <noreply@anthropic.com>', 'Claude <noreply@anthropic.com>'],
+    ['GPT-5 <noreply@openai.com>', 'Codex <noreply@openai.com>'],
+    [`Trae SOLO <${T}>`, `Trae <${T}>`],
+  ];
+  for (const [input, expected] of cases) {
+    const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
+    assert.equal(r.stdout, `fix: x\n\nCo-authored-by: ${expected}\n`, input);
+  }
+});
+
+test('fix upgrades a vendor-domain email variant', () => {
   const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Claude <claude@anthropic.com>\n');
   assert.match(r.stdout, /Co-authored-by: Claude <noreply@anthropic\.com>/);
 });
 
 test('fix canonicalizes the name when the email already matches', () => {
-  const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae Agent <trae-agent@users.noreply.github.com>\n');
+  const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: Trae Agent <${T}>\n`);
   assert.match(r.stdout, /Co-authored-by: Trae <trae-agent@users\.noreply\.github\.com>/);
 });
 
-test('fix strips a model name stuffed in parentheses', () => {
-  const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae (GLM-4.6) <trae-agent@users.noreply.github.com>\n');
+test('fix strips a model name stuffed in parentheses and reports it', () => {
+  const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: Trae (GLM-4.6) <${T}>\n`);
   assert.match(r.stdout, /Co-authored-by: Trae <trae-agent@users\.noreply\.github\.com>/);
+  assert.match(r.stderr, /Model info "GLM-4\.6" removed from the name/);
 });
 
-test('fix normalizes aider\'s real trailer format', () => {
+test("fix normalizes aider's real trailer format", () => {
   const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: aider (sonnet) <aider@aider.chat>\n');
   assert.match(r.stdout, /Co-authored-by: Aider <aider@aider\.chat>/);
 });
 
-test('fix upgrades Devin\'s login-only bot email to the ID+login form', () => {
+test("fix upgrades Devin's login-only bot email to the ID+login form", () => {
   const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Devin <devin-ai-integration[bot]@users.noreply.github.com>\n');
+  assert.match(r.stdout, /Co-authored-by: Devin <158243242\+devin-ai-integration\[bot\]@users\.noreply\.github\.com>/);
+});
+
+test("fix upgrades Devin's legacy cognition.ai address via the registry's alternate emails", () => {
+  const r = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Devin <noreply@cognition.ai>\n');
   assert.match(r.stdout, /Co-authored-by: Devin <158243242\+devin-ai-integration\[bot\]@users\.noreply\.github\.com>/);
 });
 
@@ -63,7 +410,7 @@ test('fix resolves the expanded registry identities', () => {
     ['Augment Code <noreply@augmentcode.com>', 'Augment Code <noreply@augmentcode.com>'],
     ['Junie <noreply@jetbrains.com>', 'Junie <noreply@jetbrains.com>'],
     ['CodeBuddy <noreply@codebuddy.ai>', 'CodeBuddy <noreply@codebuddy.ai>'],
-    ['Kilo Code <noreply@kilocode.ai>', 'Kilo Code <noreply@kilocode.ai>']
+    ['Kilo Code <noreply@kilocode.ai>', 'Kilo Code <noreply@kilocode.ai>'],
   ];
   for (const [input, expected] of cases) {
     const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
@@ -84,7 +431,7 @@ test('keeps a human named Copilot with a personal email', () => {
   const msg = 'fix: x\n\nCo-authored-by: Copilot <copilot.person@gmail.com>\n';
   const r = run(['fix', '--message', '-'], msg);
   assert.equal(r.stdout, msg);
-  assert.match(r.stderr, /possibly a human co-author/);
+  assert.match(r.stderr, /Ambiguous identity/);
 });
 
 test('fix resolves a Qwen model-name co-author and keeps a human named Continue', () => {
@@ -95,25 +442,30 @@ test('fix resolves a Qwen model-name co-author and keeps a human named Continue'
 });
 
 test('fix gathers an unseparated trailer into a blank-line-separated block', () => {
-  const r = run(['fix', '--message', '-'], 'fix: x\nBody line\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
+  const r = run(['fix', '--message', '-'], `fix: x\nBody line\nCo-authored-by: Trae <${T}>\n`);
   assert.equal(r.status, 0);
-  assert.equal(r.stdout, 'fix: x\nBody line\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
+  assert.equal(r.stdout, `fix: x\nBody line\n\nCo-authored-by: Trae <${T}>\n`);
 });
 
 test('fix moves a mid-body stray co-author to the final block', () => {
-  const msg = 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n\nMore prose.\n';
+  const msg = `fix: x\n\nCo-authored-by: Trae <${T}>\n\nMore prose.\n`;
   const r = run(['fix', '--message', '-'], msg);
-  assert.equal(r.stdout, 'fix: x\n\nMore prose.\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
+  assert.equal(r.stdout, `fix: x\n\nMore prose.\n\nCo-authored-by: Trae <${T}>\n`);
 });
 
-test('fix merges a stray paragraph into an existing final trailer block', () => {
-  const msg = 'fix: x\n\nCo-authored-by: Claude <noreply@anthropic.com>\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\n';
+test('fix moves a glued-to-subject trailer pair, Assisted-by included', () => {
+  const r = run(['fix', '--message', '-'], `fix: x\nCo-authored-by: Trae\nAssisted-by: Trae Agent:GLM-4.6\n`);
+  assert.equal(r.stdout, `fix: x\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`);
+});
+
+test('fix merges a stray paragraph next to the existing co-authors', () => {
+  const msg = `fix: x\n\nCo-authored-by: Claude <noreply@anthropic.com>\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6\n`;
   const r = run(['fix', '--message', '-'], msg);
-  assert.equal(r.stdout, 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\nCo-authored-by: Claude <noreply@anthropic.com>\n');
+  assert.equal(r.stdout, `fix: x\n\nCo-authored-by: Trae <${T}>\nCo-authored-by: Claude <noreply@anthropic.com>\nAssisted-by: Trae Agent:GLM-4.6\n`);
 });
 
 test('fix drops duplicate identities', () => {
-  const msg = 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\nCo-authored-by: trae code <trae-agent@users.noreply.github.com>\n';
+  const msg = `fix: x\n\nCo-authored-by: Trae <${T}>\nCo-authored-by: trae code <${T}>\n`;
   const r = run(['fix', '--message', '-'], msg);
   assert.equal(r.stdout.match(/Co-authored-by/g).length, 1);
   assert.match(r.stderr, /Dropped 1 duplicate/);
@@ -127,7 +479,7 @@ test('fix leaves unknown agents untouched with a note', () => {
 });
 
 test('fix preserves prose, Signed-off-by, and other trailers', () => {
-  const msg = 'fix: x\n\nBody stays.\n\nSigned-off-by: Human <human@example.com>\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n';
+  const msg = `fix: x\n\nBody stays.\n\nSigned-off-by: Human <human@example.com>\nCo-authored-by: Trae <${T}>\n`;
   const r = run(['fix', '--message', '-'], msg);
   assert.equal(r.stdout, msg);
 });
@@ -139,17 +491,30 @@ test('fix leaves a human-only message unchanged', () => {
   assert.match(r.stderr, /unchanged/);
 });
 
-test('fix handles CRLF input', () => {
-  const r = run(['fix', '--message', '-'], 'fix: x\r\n\r\nCo-authored-by: Trae\r\n');
-  assert.equal(r.stdout, 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
+test('fix is a byte-identical no-op on an already-canonical CRLF message', () => {
+  const msg = `fix: x\r\n\r\nCo-authored-by: Trae <${T}>\r\nAssisted-by: Trae Agent:GLM-4.6\r\n`;
+  const r = run(['fix', '--message', '-'], msg);
+  assert.equal(r.stdout, msg);
 });
 
-test('fix --write rewrites the file in place', () => {
+test('fix handles CRLF input', () => {
+  const r = run(['fix', '--message', '-'], 'fix: x\r\n\r\nCo-authored-by: Trae\r\n');
+  assert.equal(r.stdout, `fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n`);
+});
+
+test('fix preserves folded continuation lines while normalizing', () => {
+  const r = run(['fix', '--message', '-'], `fix: x\n\nSigned-off-by: H <h@example.com>\n  folded continuation\nCo-authored-by: Trae\n`);
+  assert.match(r.stdout, /Co-authored-by: Trae <trae-agent@users\.noreply\.github\.com>/);
+  assert.match(r.stdout, /  folded continuation/);
+});
+
+test('fix --write rewrites a message file inside the git directory', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-'));
   try {
-    const file = join(dir, 'msg.txt');
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    const file = join(dir, '.git', 'msg.txt');
     writeFileSync(file, 'fix: x\n\nCo-authored-by: Trae\n');
-    const r = run(['fix', '--message', file, '--write']);
+    const r = run(['fix', '--message', file, '--write'], '', { cwd: dir });
     assert.equal(r.status, 0);
     assert.match(readFileSync(file, 'utf8'), /trae-agent@users\.noreply\.github\.com/);
   } finally {
@@ -157,80 +522,62 @@ test('fix --write rewrites the file in place', () => {
   }
 });
 
-test('check passes a clean message', () => {
-  const r = run(['check', '--message', '-'], CLEAN);
+test('fix --write refuses paths outside the git directory', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-'));
+  try {
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    const outside = join(tmpdir(), `ai-commit-trailer-refuse-${Date.now()}.txt`);
+    writeFileSync(outside, 'fix: x\n\nCo-authored-by: Trae\n');
+    try {
+      const r = run(['fix', '--message', outside, '--write'], '', { cwd: dir });
+      assert.equal(r.status, 2);
+      assert.match(r.stderr, /outside the git directory/);
+      assert.equal(readFileSync(outside, 'utf8'), 'fix: x\n\nCo-authored-by: Trae\n');
+    } finally {
+      rmSync(outside, { force: true });
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// --- CLI: list, resolve ---
+
+test('list prints the registry', () => {
+  const r = run(['list']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /OK/);
+  assert.match(r.stdout, /Trae\s+trae-agent@users\.noreply\.github\.com\s+verified/);
 });
 
-test('check errors on missing email', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: ZCode\n');
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /missing-email/);
-});
-
-test('check errors on malformed email', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: ZCode <agent@zcode>\n');
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /invalid-email/);
-});
-
-test('check errors on a co-author outside the final trailer block', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\nBody\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
-  assert.equal(r.status, 1);
-  assert.match(r.stdout, /not-in-trailer-block/);
-});
-
-test('check warns on non-canonical name even when the email matches', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae Agent <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\n');
+test('list --json emits the registry file', () => {
+  const r = run(['list', '--json']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /non-canonical-name/);
+  const parsed = JSON.parse(r.stdout);
+  assert.equal(parsed.schemaVersion, registryRaw().schemaVersion);
+  assert.ok(Array.isArray(parsed.agents) && parsed.agents.length === registry.length);
 });
 
-test('check warns possible-human instead of suggesting a rewrite', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Claude <claude.dupont@example.com>\n');
-  assert.match(r.stdout, /possible-human/);
-  assert.doesNotMatch(r.stdout, /non-canonical-email/);
-});
-
-test('check warns when an AI co-author has no Assisted-by', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n');
+test('resolve prints the canonical trailer pair', () => {
+  const r = run(['resolve', 'Trae', '--model', 'GLM-4.6']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /missing-assisted-by/);
+  assert.match(r.stdout, new RegExp(`Co-authored-by: Trae <${T.replace(/[.+@]/g, '\\$&')}>`));
+  assert.match(r.stdout, /Assisted-by: Trae Agent:GLM-4\.6/);
 });
 
-test('check does not demand Assisted-by for human-only co-authors', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Human <human@example.com>\n');
-  assert.doesNotMatch(r.stdout, /missing-assisted-by/);
+test('resolve without a model asks for the disclosure line', () => {
+  const r = run(['resolve', 'Trae']);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /Co-authored-by: Trae /);
+  assert.match(r.stderr, /Assisted-by: Trae Agent:<model>/);
 });
 
-test('check --strict fails on warnings', () => {
-  const r = run(['check', '--message', '-', '--strict'], 'fix: x\n\nCo-authored-by: Trae Agent <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\n');
-  assert.equal(r.status, 1);
-});
-
-test('check flags model-in-name', () => {
-  const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Trae (GLM-4.6) <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6\n');
-  assert.match(r.stdout, /model-in-name/);
-});
-
-test('check hides info notes unless --verbose', () => {
-  const msg = 'fix: x\n\nCo-authored-by: ZCode <noreply@zcode.ai>\nAssisted-by: ZCode:x\n';
-  const plain = run(['check', '--message', '-'], msg);
-  const verbose = run(['check', '--message', '-', '--verbose'], msg);
-  assert.doesNotMatch(plain.stdout, /unverified-link/);
-  assert.match(verbose.stdout, /unverified-link/);
-});
-
-test('check rejects a flag swallowed as --message value', () => {
-  const r = run(['check', '--message', '--strict'], '');
-  assert.equal(r.status, 2);
-  assert.doesNotMatch(r.stderr, /ENOENT/);
-});
-
-test('check rejects --range and --message together', () => {
-  const r = run(['check', '--range', 'HEAD', '--message', '-'], CLEAN);
-  assert.equal(r.status, 2);
+test('resolve fails on unknown and ambiguous products', () => {
+  const unknown = run(['resolve', 'NoSuchAgent']);
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /not in the registry/);
+  const ambiguous = run(['resolve', 'Copilot']);
+  assert.equal(ambiguous.status, 2);
+  assert.match(ambiguous.stderr, /matches several registry identities/);
 });
 
 test('--help exits 0', () => {
@@ -239,11 +586,7 @@ test('--help exits 0', () => {
   assert.match(r.stdout, /Exit codes/);
 });
 
-test('list prints the registry', () => {
-  const r = run(['list']);
-  assert.equal(r.status, 0);
-  assert.match(r.stdout, /Trae\s+trae-agent@users\.noreply\.github\.com\s+documented/);
-});
+// --- CLI: check --range ---
 
 test('check --range cannot inject git options like --output', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-'));
@@ -268,7 +611,7 @@ describe('check --range on a real repository', () => {
     git('config', 'user.name', 'Test');
     writeFileSync(join(dir, 'a.txt'), 'a');
     git('add', 'a.txt');
-    git('commit', '-q', '-m', 'feat: good\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\nAssisted-by: Trae Agent:GLM-4.6');
+    git('commit', '-q', '-m', `feat: good\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Trae Agent:GLM-4.6`);
     writeFileSync(join(dir, 'b.txt'), 'b');
     git('add', 'b.txt');
     git('commit', '-q', '-m', 'feat: bad\n\nCo-authored-by: ZCode');
