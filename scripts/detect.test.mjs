@@ -50,10 +50,11 @@ describe('references/detect.json', () => {
     }
   });
 
-  test('never relies on a Claude Code compatibility name', () => {
-    // ZCode sets CLAUDE_PROJECT_DIR and CLAUDE_CODE_SESSION_ID with its own values; Grok Build documents CLAUDE_PROJECT_DIR for hooks.
+  test('never relies on a name that another host sets as well', () => {
+    // ZCode sets CLAUDE_PROJECT_DIR and CLAUDE_CODE_SESSION_ID with its own values; Grok Build documents CLAUDE_PROJECT_DIR for hooks;
+    // OpenCode, Crush, Goose and Hermes Agent all set AGENT or AI_AGENT to their own name, and detect does not read values.
     const listed = signals.flatMap((signal) => signal.env);
-    for (const shared of ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID']) assert.ok(!listed.includes(shared), shared);
+    for (const shared of ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'GEMINI_PROJECT_DIR', 'AGENT', 'AI_AGENT']) assert.ok(!listed.includes(shared), shared);
   });
 });
 
@@ -97,6 +98,19 @@ describe('detectHost', () => {
     assert.equal(detect({}, { COPILOT_CLI: '1' }).out, 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>');
     assert.equal(detect({}, { GEMINI_CLI_IN_SHELL: '1' }).out, 'Co-authored-by: Gemini <noreply@google.com>');
     assert.equal(detect({}, { CODEX_TOOL_CALL_ID: 'call_1' }).out, 'Co-authored-by: Codex <noreply@openai.com>');
+    for (const [vars, line] of [
+      [{ OPENCODE: '1' }, 'Co-authored-by: OpenCode <noreply@opencode.ai>'],
+      [{ QWEN_CODE: '1' }, 'Co-authored-by: Qwen <noreply@qwen.ai>'],
+      [{ CRUSH: '1' }, 'Co-authored-by: Crush <crush@charm.land>'],
+      [{ GOOSE_TERMINAL: '1' }, 'Co-authored-by: Goose <noreply+goose@block.xyz>'],
+      [{ HERMES_TURN_LINEAGE: '1' }, 'Co-authored-by: Hermes Agent <noreply@nousresearch.com>'],
+      [{ OPENCLAW_SHELL: 'exec' }, 'Co-authored-by: OpenClaw <bot@openclaw.ai>'],
+      [{ PI_SESSION_ID: 's' }, 'Co-authored-by: pi <noreply@pi.dev>'],
+      [{ CLINE_ACTIVE: 'true' }, 'Co-authored-by: Cline <noreply@cline.bot>'],
+      [{ ROO_ACTIVE: 'true' }, 'Co-authored-by: Roo Code <noreply@roocode.com>'],
+    ]) {
+      assert.equal(detect({}, vars).out, line, Object.keys(vars)[0]);
+    }
   });
 
   test('reports a human terminal as no agent and exits 1', () => {

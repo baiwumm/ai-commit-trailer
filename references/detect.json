@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "updated": "2026-12-19",
-  "notes": "One entry per agent host that sets session variables in the environment of the commands it runs. `detect` reads only whether a name is set, never its value. List a name only when the host's documentation, its source, or an observed session shows it sets the name for its own commands, and never a name another host sets as well: CLAUDE_PROJECT_DIR and CLAUDE_CODE_SESSION_ID are Claude Code compatibility names that other hosts set too. Each entry names a registry id and cites checkable sources.",
+  "notes": "One entry per agent host that sets session variables in the environment of the commands it runs. `detect` reads only whether a name is set, never its value. List a name only when the host's documentation, its source, or an observed session shows it sets the name for its own commands, and never a name another host sets as well: CLAUDE_PROJECT_DIR and CLAUDE_CODE_SESSION_ID are Claude Code compatibility names that other hosts set too, and AGENT and AI_AGENT carry the host in their value. Each entry names a registry id and cites checkable sources.",
   "agents": [
     {
       "id": "zcode",
@@ -41,7 +41,79 @@
       "sources": [
         "https://github.com/github/copilot-cli/blob/main/changelog.md — shell commands and MCP servers receive COPILOT_AGENT_SESSION_ID as an environment variable; git hooks can detect Copilot CLI subprocesses via the COPILOT_CLI=1 environment variable"
       ],
-      "note": "Copilot CLI writes the Copilot bot identity; the older GitHub Copilot entry is the IDE identity."
+      "note": "Copilot CLI writes the Copilot bot identity; the older GitHub Copilot entry is the IDE identity. The repository ships no source, so the changelog is the evidence."
+    },
+    {
+      "id": "opencode",
+      "env": ["OPENCODE", "OPENCODE_SESSION_ID"],
+      "sources": [
+        "https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/shell.ts — every shell-tool command runs with AGENT=1, OPENCODE=1, AI_AGENT=opencode and OPENCODE_SESSION_ID"
+      ],
+      "note": "AGENT and AI_AGENT are shared names, so OPENCODE is the one that names this host."
+    },
+    {
+      "id": "qwen",
+      "env": ["QWEN_CODE", "QWEN_CODE_SESSION_ID"],
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/shellExecutionService.ts — QWEN_CODE=1 is passed to every command the shell tool runs as a string",
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/shellContextEnv.ts — QWEN_CODE_SESSION_ID and QWEN_CODE_PROJECT_DIR are added when they are known"
+      ],
+      "note": "Its hooks also receive CLAUDE_PROJECT_DIR and GEMINI_PROJECT_DIR, which is why those names identify nobody."
+    },
+    {
+      "id": "crush",
+      "env": ["CRUSH"],
+      "sources": [
+        "https://github.com/charmbracelet/crush/blob/main/internal/shell/shell.go — CrushEnvMarkers adds CRUSH=1, AGENT=crush and AI_AGENT=crush to every bash-tool command"
+      ],
+      "note": "CRUSH_SESSION_ID and CRUSH_PROJECT_DIR go to hooks only (internal/hooks/input.go), not to commands."
+    },
+    {
+      "id": "goose",
+      "env": ["GOOSE_TERMINAL"],
+      "sources": [
+        "https://github.com/aaif-goose/goose/blob/main/crates/goose/src/agents/platform_extensions/developer/shell.rs — AGENT=goose and GOOSE_TERMINAL=1 are set for every command; AGENT_SESSION_ID only when a session id is known"
+      ]
+    },
+    {
+      "id": "hermes",
+      "env": ["HERMES_AGENT", "HERMES_TURN_LINEAGE"],
+      "sources": [
+        "https://github.com/NousResearch/hermes-agent/blob/main/terminal_backends/environment_session_env.py — every command is preceded by an export of AI_AGENT (default hermes-agent) and HERMES_AGENT (default true)",
+        "https://github.com/NousResearch/hermes-agent/blob/main/agent/turn_lineage.py — the terminal tool sets HERMES_TURN_LINEAGE=1 on every command it runs, applied in terminal_backends/local.py"
+      ]
+    },
+    {
+      "id": "openclaw",
+      "env": ["OPENCLAW_SHELL"],
+      "sources": [
+        "https://github.com/openclaw/openclaw/blob/main/src/agents/bash-tools.exec-runtime.ts — every exec-tool command runs with OPENCLAW_SHELL=exec"
+      ],
+      "note": "OPENCLAW_SUBAGENT_EXEC=1 is added for subagent runs only."
+    },
+    {
+      "id": "pi",
+      "env": ["PI_SESSION_ID", "PI_SESSION_FILE"],
+      "sources": [
+        "https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/bash.ts — the bash tool sets PI_SESSION_ID, PI_SESSION_FILE, PI_PROVIDER, PI_MODEL and PI_REASONING_LEVEL for each command it runs"
+      ],
+      "note": "The oh-my-pi fork's bash tool (packages/coding-agent/src/tools/bash.ts in can1357/oh-my-pi) does not mention any of them."
+    },
+    {
+      "id": "cline",
+      "env": ["CLINE_ACTIVE"],
+      "sources": [
+        "https://github.com/cline/cline/blob/main/apps/vscode/src/hosts/vscode/terminal/VscodeTerminalRegistry.ts — CLINE_ACTIVE=true is put in the environment of every terminal the VS Code extension creates"
+      ],
+      "note": "Only that path: commands the CLI or the SDK runs as subprocesses carry no marker. The variable shows where the command runs, not who typed it: a person typing in a terminal the extension created looks the same as the agent."
+    },
+    {
+      "id": "roo-code",
+      "env": ["ROO_ACTIVE"],
+      "sources": [
+        "https://github.com/RooCodeInc/Roo-Code/blob/main/src/integrations/terminal/Terminal.ts — ROO_ACTIVE=true is put in the environment of the VS Code terminals Roo Code creates"
+      ],
+      "note": "Only with the VS Code terminal provider; the execa provider runs commands with an unmarked environment (src/integrations/terminal/ExecaTerminalProcess.ts). The variable shows where the command runs, not who typed it: a person typing in a terminal the extension created looks the same as the agent."
     }
   ]
 }

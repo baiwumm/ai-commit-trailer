@@ -86,7 +86,7 @@ Several products can also share one email when real commits show each of them wr
 
 Do not invent an email for an agent that ships none — including `login@users.noreply.github.com` guesses, which assert a specific account exists. Leave it out of the registry and let `check` flag it as unknown so a human decides. Hosts that can commit but write no trailer are listed in `references/conventions.md`; check that list before researching one again.
 
-`references/detect.json` holds the session variables that identify a running agent for `detect`. List a name only when the host's documentation, its source, or an observed session shows it sets that name for the commands it runs, and cite that in `sources`. Never list a name another host sets as well: `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID` look like Claude Code but are compatibility names that other hosts set too, so Claude Code is identified by `CLAUDECODE`. An agent that sets no variable cannot be detected; leave it out rather than guess.
+`references/detect.json` holds the session variables that identify a running agent for `detect`. List a name only when the host's documentation, its source, or an observed session shows it sets that name for the commands it runs, and cite that in `sources`. Never list a name another host sets as well: `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID` look like Claude Code but are compatibility names that other hosts set too, so Claude Code is identified by `CLAUDECODE`; `AGENT` and `AI_AGENT` name the host only in their value, which is never read. An agent that sets no variable cannot be detected; leave it out rather than guess.
 
 ## Do not
 
