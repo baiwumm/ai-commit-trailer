@@ -48,7 +48,7 @@
         "https://github.com/chaoss/disclosure/blob/main/detection/trailer/trailer_test.go — community attribution tooling recognizes noreply@freebuff.com",
         "https://github.com/baiwumm/token-usage/commit/0fc7b30 — observed 2026-12-19: noreply@freebuff.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Distinct from the Codebuff <noreply@codebuff.com> entry; the trailer email selects. The Codebuff desktop app (npm scope @codebuff, code-signed by Codebuff's founder) ships this identity, but it is absent from the public vendor repo — observed in commits, vendor source unconfirmed. Account linkage not observed as of 2026-12-02.",
+      "note": "Distinct from the Codebuff <noreply@codebuff.com> entry; the trailer email selects. The Codebuff desktop app (npm scope @codebuff, code-signed by Codebuff's founder) ships this identity, but it is absent from the public vendor repo — observed in commits, vendor source unconfirmed. Account linkage not observed as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
       "checkedAt": "2026-12-19"
     },
     {
@@ -174,7 +174,7 @@
         "https://github.com/cybersemics/em/blob/main/.hooks/commit-msg.mjs — community hook example",
         "https://github.com/baiwumm/token-usage/commit/481bbe8 — observed 2026-12-19: noreply@opencode.ai is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention: OpenCode itself adds no co-author trailer (absent from sst/opencode source). The email is unproven for account linkage; not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
+      "note": "Community convention: OpenCode itself adds no co-author trailer (absent from sst/opencode source). The email is unproven for account linkage; not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
       "checkedAt": "2026-12-19"
     },
     {
@@ -190,7 +190,7 @@
         "https://github.com/storytold/craft-common-actions/blob/main/actions/refresh-contributors/refresh_contributors.py — maps noreply@zcode.ai to Zhipu",
         "https://github.com/baiwumm/token-usage/commit/dcd3cf9 — observed 2026-12-19: noreply@zcode.ai is not linked to any account (GitHub GraphQL authors.user null); same for noreply@zcode.dev on 5489f1f and for noreply@z.ai on shd101wyy/Yo@5e1677e"
       ],
-      "note": "Community-documented identity; account linkage unproven. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits). Verify against a real Contributors list before upgrading.",
+      "note": "Community-documented identity; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit). Verify against a real Contributors list before upgrading.",
       "checkedAt": "2026-12-19"
     },
     {
@@ -259,7 +259,7 @@
         "https://github.com/storytold/craft-common-actions/blob/main/actions/refresh-contributors/refresh_contributors.py — maps noreply@google.com to Gemini",
         "https://github.com/Concord-Voice/Self-Hosted/commit/ccd547bbbdcd7a1ebaacf161349b646cad90553c — observed 2026-12-19: noreply@google.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention: Gemini CLI itself adds no co-author trailer; account linkage unproven. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
+      "note": "Community convention: Gemini CLI itself adds no co-author trailer; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
       "checkedAt": "2026-12-19"
     },
     {
