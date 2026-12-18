@@ -27,7 +27,7 @@ Never put a model name inside the `Co-authored-by` name. `Trae (GLM-4.6)` become
 
 ## Procedure
 
-1. Decide which agent actually did the work. Use the agent that ran the session, not every tool that touched a file.
+1. Decide which agent actually did the work. Use the agent that ran the session, not every tool that touched a file. In a command the agent itself runs, `detect` answers this from the session's variables; otherwise decide from the product that ran the session.
 2. Resolve its canonical identity in `references/agents.json` (or run `resolve`, below). Match by product, not by the string the tool happened to write; when a product has several identities, the trailer's email selects the right one.
 3. Compose both trailers: product name plus registry email in `Co-authored-by`, `host:model` in `Assisted-by`. The model name comes from the user or the UI; ask when unknown, never guess.
 4. Save the message to a file, run `check` on it, and apply `fix` or edit by hand until `check` exits 0. That exit code is the completion criterion for the message.
@@ -40,6 +40,7 @@ Run from the repository root. `SKILL_DIR` is the absolute path of the directory 
 ```bash
 GIT_DIR="$(git rev-parse --git-dir)"
 node "$SKILL_DIR/scripts/normalize.mjs" resolve Trae --model GLM-4.6
+node "$SKILL_DIR/scripts/normalize.mjs" detect --model GLM-4.6
 node "$SKILL_DIR/scripts/normalize.mjs" list
 node "$SKILL_DIR/scripts/normalize.mjs" check --message "$GIT_DIR/COMMIT_TRAILER_MSG"
 node "$SKILL_DIR/scripts/normalize.mjs" check --require-assisted-by --message "$GIT_DIR/COMMIT_TRAILER_MSG"
@@ -49,6 +50,7 @@ node "$SKILL_DIR/scripts/normalize.mjs" fix --message "$GIT_DIR/COMMIT_TRAILER_M
 node "$SKILL_DIR/scripts/normalize.mjs" research Warp
 node "$SKILL_DIR/scripts/normalize.mjs" research --email agent@warp.dev
 node "$SKILL_DIR/scripts/normalize.mjs" research --recheck
+node "$SKILL_DIR/scripts/normalize.mjs" hook --install
 ```
 
 - `check` exits 0 on pass, 1 on check failures, 2 on usage, git, or registry errors. Add `--strict` to fail on warnings, `--verbose` to see info-level notes such as unverified links, and `--require-assisted-by` when the repository mandates the `host:model` disclosure (then a missing or malformed `Assisted-by` is an error, not a warning).
@@ -56,9 +58,11 @@ node "$SKILL_DIR/scripts/normalize.mjs" research --recheck
 - A co-author whose email cannot belong to the agent is treated as a possible human (people are named Claude, Pi, Kimi too — on `users.noreply.github.com` the login decides): both `check` and `fix` keep it untouched. When a name matches several registry identities and no email decides, `check` reports `ambiguous-identity` and `fix` keeps the line; resolve by setting the registry email. Unknown agents are kept, with a note; edit those by hand after confirming the identity. Dependency and CI bots (`dependabot[bot]`, `renovate[bot]`, `github-actions[bot]`, …) report as info-level `known-automation` — they are not AI agents and need no registry entry.
 - A `noreply@` or role mailbox (`bot@`, `something-bot@`, `agent@`) is never a person's address. Under a registry name on another domain it is a wrong address of that agent, and `fix` rewrites it to the canonical one. Unregistered, it counts as an AI co-author, so `--require-assisted-by` demands its disclosure too; an unknown co-author on a personal address stays a plain warning.
 - An address registered to someone else's GitHub account (the `misattributed` list in the registry) is an error, `misattributed-identity`: the trailer credits that account, not the agent. Drop it or use the product's registry identity; `fix` never writes it. Never guess a `login@users.noreply.github.com` address — a login that exists belongs to a real account.
+- `detect` prints the trailers of the agent session that runs the command, from the session variables listed in `references/detect.json`. It exits 0 with the `Co-authored-by` line (and `Assisted-by` with `--model <m>`), 1 when no listed variable is set — a person's terminal, an agent that sets none of them, or a CI job — and 2 when several sessions are visible at once, because then the one that ran the command is not for the tool to guess. It reads whether a name is set, never its value. Only hosts whose variables are verified in that file are detected: an undetected session is not evidence that no agent participated.
 - `research` collects the evidence for a registry entry from public commits. It needs the GitHub CLI (`gh`, logged in). `research <Product>` searches GitHub for `"Co-authored-by: <Product>"`, tallies the distinct lines that up to 100 matching commits carry, and asks GitHub what each address resolves to on a commit that carries it: an account login, no account, or not parsed as a co-author. It prints `sources` lines ready to cite — the search, and the commit with the observed status — then says whether the registry already has the product. `--email <addr>` searches for one address instead, with or without a product; `--sample <n>` tallies fewer commits (1–100); `--json` returns the tally as data.
 - `research --recheck` repeats the address check on the commit each registry entry cites and exits 1 when an entry's `link.status` no longer holds. Bring such an entry up to date with the observed status, the date, and the commit.
 - GitHub allows about two commit searches a minute. Run `research` for one product at a time and wait a minute after a `GitHub rate limit` failure.
+- `hook --install` writes a `commit-msg` hook into the repository that normalizes the message with `fix --write` and then runs `check` on it, so every commit in that repository passes through both. `--strict` and `--require-assisted-by` are passed to `check`; `--warn` reports findings but lets the commit through; `--no-fix` installs the check without the rewrite; `hook --uninstall` removes it. The hook touches nothing else: a `commit-msg` file that this skill did not install is refused, never overwritten, and not removed by `--uninstall`. It never blocks on a broken environment — no `node`, no skill, a non-UTF-8 `i18n.commitEncoding`, or an unreadable file all let the commit through — so installing it cannot trap a commit.
 
 To check the message you are about to write, save it first with `git log -1 --format=%B > "$GIT_DIR/COMMIT_TRAILER_MSG"`, or pipe a heredoc into `check --message -`.
 
@@ -83,6 +87,8 @@ One product can have more than one entry when it writes different GitHub identit
 Several products can also share one email when real commits show each of them writes it — an OEM agent that credits its parent's identity, for instance. Each then has its own entry with its own name, the display name in the trailer selects the entry, and a name that selects none falls back to the entry whose own address it is, or is reported as ambiguous when every sharing host claims the address as its own. The `Co-authored-by` line stays as that product writes it; `Assisted-by` names the product that ran the session, not the account owner.
 
 Do not invent an email for an agent that ships none — including `login@users.noreply.github.com` guesses, which assert a specific account exists. Leave it out of the registry and let `check` flag it as unknown so a human decides. Hosts that can commit but write no trailer are listed in `references/conventions.md`; check that list before researching one again.
+
+`references/detect.json` holds the session variables that identify a running agent for `detect`. List a name only when the host's documentation, its source, or an observed session shows it sets that name for the commands it runs, and cite that in `sources`. Never list a name another host sets as well: `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID` look like Claude Code but are compatibility names that other hosts set too, so Claude Code is identified by `CLAUDECODE`; `AGENT` and `AI_AGENT` name the host only in their value, which is never read. An agent that sets no variable cannot be detected; leave it out rather than guess.
 
 ## Do not
 

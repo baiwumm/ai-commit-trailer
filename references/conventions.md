@@ -119,6 +119,38 @@ Some hosts do write a `Co-authored-by` line, but no single `Name <email>` is the
 
 Some agents write well-formed trailers that do resolve — to an account that is not theirs. Grok Build writes Cursor's agent address; Muse sessions running Claude models write Anthropic's. GitHub credits whoever owns the email, whatever the display name says. When the line is stable, the registry keeps an entry with the host's own name on the shared address (as for Grok Build), so `Assisted-by` still names the host that ran the session; otherwise the host stays in the table above. Never repair such a line by inventing an address for the host.
 
+## Detecting the agent session
+
+`detect` names the agent whose session runs a command by the session variables the agent sets for it. `references/detect.json` lists them, and it is short on purpose: a name goes in only when the host's documentation, its source, or an observed session shows that the host sets it for the commands it runs.
+
+| Host | Variables | Evidence |
+| --- | --- | --- |
+| ZCode | `ZCODE_SESSION_ID`, `ZCODE_PROJECT_DIR` | Observed on 2026-12-19 in a command run by a ZCode desktop session on Windows |
+| Claude Code | `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION` | https://code.claude.com/docs/en/env-vars — both set to `1` in the subprocesses Claude Code spawns |
+| Codex | `CODEX_TOOL_CALL_ID`, `CODEX_SESSION_ID`; `CODEX_SANDBOX` and `CODEX_SANDBOX_NETWORK_DISABLED` under a sandbox | https://github.com/openai/codex/blob/main/codex-rs/core/src/exec_env.rs and `unified_exec/process_manager.rs` |
+| Gemini CLI | `GEMINI_CLI_IN_SHELL` | https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/shellExecutionService.ts — injected into the child process environment |
+| Copilot CLI | `COPILOT_CLI`, `COPILOT_AGENT_SESSION_ID` | https://github.com/github/copilot-cli/blob/main/changelog.md — the repository ships no source |
+| OpenCode | `OPENCODE`, `OPENCODE_SESSION_ID` | https://github.com/anomalyco/opencode/blob/dev/packages/core/src/tool/plugin/shell.ts |
+| Qwen Code | `QWEN_CODE`, `QWEN_CODE_SESSION_ID` | https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/shellExecutionService.ts |
+| Crush | `CRUSH` | https://github.com/charmbracelet/crush/blob/main/internal/shell/shell.go |
+| Goose | `GOOSE_TERMINAL` | https://github.com/aaif-goose/goose/blob/main/crates/goose/src/agents/platform_extensions/developer/shell.rs |
+| Hermes Agent | `HERMES_AGENT`, `HERMES_TURN_LINEAGE` | https://github.com/NousResearch/hermes-agent/blob/main/terminal_backends/environment_session_env.py and `agent/turn_lineage.py` |
+| OpenClaw | `OPENCLAW_SHELL` | https://github.com/openclaw/openclaw/blob/main/src/agents/bash-tools.exec-runtime.ts |
+| pi | `PI_SESSION_ID`, `PI_SESSION_FILE` | https://github.com/earendil-works/pi/blob/main/packages/coding-agent/src/core/tools/bash.ts |
+| Cline | `CLINE_ACTIVE` — only in the terminals its VS Code extension creates | https://github.com/cline/cline/blob/main/apps/vscode/src/hosts/vscode/terminal/VscodeTerminalRegistry.ts |
+| Roo Code | `ROO_ACTIVE` — only with its VS Code terminal provider | https://github.com/RooCodeInc/Roo-Code/blob/main/src/integrations/terminal/Terminal.ts |
+
+Four rules keep the list honest:
+
+- **A shared name identifies nobody.** `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID` look like Claude Code, but ZCode sets both with the values of its own `ZCODE_PROJECT_DIR` and `ZCODE_SESSION_ID`, Grok Build documents `CLAUDE_PROJECT_DIR` as an alias for hooks, and Qwen Code and Crush pass it to their hooks too. Claude Code is therefore recognized by `CLAUDECODE`, which ZCode leaves unset. `AGENT` and `AI_AGENT` fail the same way from the other side: OpenCode, Crush, Goose, Hermes Agent and OpenHands all set them, each to its own name (OpenHands fills `AI_AGENT=openhands` into the sanitized environment every terminal backend runs with), and `detect` does not read values.
+- **Only presence is read.** The value of a session variable is an implementation detail: Codex documents that `CODEX_SANDBOX` is `seatbelt` today and may change. An empty value does not count.
+- **Hooks are not commands.** A variable handed to hook scripts says nothing about the shell commands the agent runs, so it is not listed until a command is shown to carry it: Grok Build's `CURSOR_PROJECT_DIR`, Qwen Code's `QWEN_PROJECT_DIR` and `GEMINI_PROJECT_DIR`, Crush's `CRUSH_SESSION_ID` and `CRUSH_PROJECT_DIR`, Qoder's `QODER_` configuration names.
+- **A variable shows where a command runs, not who typed it.** Cline and Roo Code put theirs into terminals a person can also type in, so a commit made there by hand looks the same as one the agent made. The two entries say so in their notes.
+
+Checked and still not detectable: Kimi CLI, whose shell tool passes a cleaned copy of its own environment; OpenHands, which sets only the shared `AI_AGENT`; Continue, whose CLI spawns commands with an inherited environment plus color settings; Cursor and Grok Build, Qoder, Kiro and Amp, for which no variable of a command could be verified.
+
+An agent with no listed variable is not detectable this way, and `detect` exits 1 for it exactly as for a person's terminal or a CI job. That is not evidence that no agent participated: decide from the product that ran the session, as the procedure in SKILL.md says. The process tree is not consulted, because a desktop app that runs agents also hosts terminals that people type in.
+
 ## Keeping the registry current
 
 - Prefer `check --range` on real repositories over vendor lists: it shows the identities collaborators actually use, and every `unknown-agent` warning is a candidate.
