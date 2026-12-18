@@ -95,13 +95,27 @@ Some agents can commit but never add attribution, so a registry entry would be a
 | Host | What it writes | Evidence |
 | --- | --- | --- |
 | Gemini CLI | No co-author trailer. The registry's `noreply@google.com` alias records a community convention, not a vendor default. | No trailer in its source (https://github.com/google-gemini/gemini-cli); community audits reached the same conclusion. |
-| Zed (native agent) | No co-author trailer; it generates commit messages. External agents run over ACP (Claude Code, Codex, Gemini CLI) and bring their own identities. | https://zed.dev/docs/ai/agent-panel and https://zed.dev/blog/bring-your-own-agent-to-zed |
-| Google Antigravity | No attribution trailer documented for commits made from the Review pane. | https://antigravity.google/docs/review-changes |
 | iFlow CLI | Writes `Co-developed-by: iFlow <noreply@iflow.cn>`, not `Co-authored-by`; GitHub ignores it for attribution. | https://github.com/aliyun/alibabacloud-devops-mcp-server/commit/ab288ea611a81de905243279921490049e451ee9 |
 
-Absence of evidence is not proof: a host can add attribution in a later release. Re-check its docs or a few real commits before adding an entry, and update this table when one starts signing.
+Absence of evidence is not proof: a host can add attribution in a later release. Re-check its docs or a few real commits before adding an entry, and update this table when one starts signing. Warp, Zed and Antigravity all moved from this table to the registry once their trailers were observed at scale (Zed as a linked bot account, Warp as `Warp <agent@warp.dev>`).
 
-A weak sighting is not an identity. Warp commits have been seen with `Co-authored-by: auto <noreply@warp.dev>`, but the display name is generic and the sample is tiny, so there is no stable identity to normalize and no entry. See https://api.github.com/search/commits?q=%22noreply%40warp.dev%22.
+### Unstable or borrowed identities
+
+Some hosts do write a `Co-authored-by` line, but no single `Name <email>` is theirs to normalize: the name is a model, the address belongs to another product, or several addresses circulate with none dominant. They stay out of the registry until one form stands out; `check` reports their trailers as `unknown-agent` and `fix` leaves them to a human.
+
+| Host | What is seen | Evidence |
+| --- | --- | --- |
+| Muse (Muse Code; Muse Spark, Ember and Wonder are models) | The model as author on whichever address is at hand: `noreply@anthropic.com`, `noreply@opencode.ai`, `muse-spark@meta.com`, `noreply@meta.com`, `noreply@muse.dev`. The Muse addresses resolve to no account. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Muse%22 — 40,613 public commits, no dominant line |
+| MiMo (Xiaomi) | `noreply@xiaomi.com`, `mimo@xiaomi.com`, `noreply@mimo.com`, `noreply@mimo.xiaomi.com`, and model names on `noreply@opencode.ai`; all unlinked. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20MiMo%22 — 5,800 public commits |
+| CatPaw (Meituan) | `catpaw@meituan.com`, `noreply@meituan.com` (shared with other Meituan agents), `noreply@catpaw.ai`, and the undeliverable `auto-fix@catpaw.local`. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20CatPaw%22 — 170 public commits |
+| OmO | `noreply@omo.ai`, `omo@opencode.ai`, `noreply@omo` (no domain), personal logins. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20OmO%22 — 382 public commits |
+| ACode | `ACode <noreply@acode.dev>`, unlinked, nearly all from one repository; whether this is AStudio is unconfirmed. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20ACode%22 — 162 public commits |
+| Command Code, JoyCode, PI-Desktop, Claude Science, DevEco Code | A name without an email, or a `.local` / `localhost` address: nothing GitHub can parse. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Command%20Code%22 — 67 public commits, all without an email |
+| Prime Agent | `noreply@github.com`, which is registered to GitHub's own `web-flow` account; listed in `misattributed`. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Prime%20Agent%22 — 806 public commits |
+
+### Hosts that credit another product's account
+
+Some agents write well-formed trailers that do resolve — to an account that is not theirs. Grok Build writes Cursor's agent address; Muse sessions running Claude models write Anthropic's. GitHub credits whoever owns the email, whatever the display name says. When the line is stable, the registry keeps an entry with the host's own name on the shared address (as for Grok Build), so `Assisted-by` still names the host that ran the session; otherwise the host stays in the table above. Never repair such a line by inventing an address for the host.
 
 ## Keeping the registry current
 

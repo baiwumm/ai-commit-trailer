@@ -317,6 +317,43 @@ test('check --verbose reports an unlinked identity on an otherwise canonical mes
   assert.match(run(['check', '--message', '-', '--verbose'], msg).stdout, /unlinked-identity/);
 });
 
+// --- identities that share or borrow an address ---
+
+test('hosts that credit a parent account keep their own name and pass the host check', () => {
+  for (const [line, host, model] of [
+    ['Grok Build <cursoragent@cursor.com>', 'Grok Build', 'Grok 4.7'],
+    ['Antigravity <antigravity@google.com>', 'Antigravity', 'gemini-4-neon'],
+  ]) {
+    const msg = `fix: x\n\nCo-authored-by: ${line}\nAssisted-by: ${host}:${model}\n`;
+    const r = run(['check', '--message', '-', '--require-assisted-by'], msg);
+    assert.equal(r.status, 0, line);
+    assert.match(r.stdout, /^OK/m, line);
+    const fixed = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${line}\n`);
+    assert.equal(fixed.stdout, `fix: x\n\nCo-authored-by: ${line}\n`, line);
+  }
+});
+
+test('fix moves borrowed and older addresses onto the registry identity', () => {
+  for (const [line, expected] of [
+    ['Antigravity gemini-4-neon <noreply@google.com>', 'Antigravity <antigravity@google.com>'],
+    ['Gemini <noreply@google.com>', 'Gemini <noreply@google.com>'],
+    ['Zed <zed@zed.dev>', 'Zed <253101093+zed-agent@users.noreply.github.com>'],
+    ['Kimi Code <noreply@moonshot.ai>', 'Kimi <noreply@moonshot.cn>'],
+    ['QoderCN <noreply@qoder.cn>', 'Qoder <noreply@qoder.com>'],
+    ['WorkBuddy <noreply@workbuddy.ai>', 'WorkBuddy <noreply@workbuddy.cn>'],
+    ['deepseek-flash <service@deepseek.com>', 'DeepSeek Harness <noreply@deepseek.com>'],
+  ]) {
+    const fixed = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${line}\n`);
+    assert.equal(fixed.stdout, `fix: x\n\nCo-authored-by: ${expected}\n`, line);
+  }
+});
+
+test('an address variant that resolves to a personal account folds into the canonical one', () => {
+  // Same vendor domain: an address variant of the agent, whoever registered it.
+  const fixed = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Hermes Agent <hermes@nousresearch.com>\n');
+  assert.equal(fixed.stdout, 'fix: x\n\nCo-authored-by: Hermes Agent <noreply@nousresearch.com>\n');
+});
+
 test('check warns on an Assisted-by line outside the trailer block', () => {
   const r = run(['check', '--message', '-'], `fix: x\n\nAssisted-by: Trae Agent:GLM-4.6\n\nCo-authored-by: Trae <${T}>\n`);
   assert.equal(r.status, 0);
@@ -545,6 +582,19 @@ test('fix resolves the expanded registry identities', () => {
     ['StepFun <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
     ['Step 5 Preview <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
     ['StepCode <noreply@stepfun.com>', 'StepFun <noreply@stepfun.com>'],
+    ['Warp Agent <agent@warp.dev>', 'Warp <agent@warp.dev>'],
+    ['Craft Agents <agents-noreply@craft.do>', 'Craft Agent <agents-noreply@craft.do>'],
+    ['OpenClaw Bot <bot@openclaw.local>', 'OpenClaw <bot@openclaw.ai>'],
+    ['Phanthy Code <noreply@phanthy.com>', 'Phanthy Code <noreply@phanthy.com>'],
+    ['DuMate Bot <dumate-bot@baidu.com>', 'DuMate <dumate-bot@baidu.com>'],
+    ['商汤小浣熊', '商汤小浣熊 <noreply@xiaohuanxiong.com>'],
+    ['free-pi agent <noreply@free-pi.ai>', 'Free Pi <noreply@free-pi.ai>'],
+    ['AutoClaw (zai_auto) <autoclaw@local>', 'AutoClaw <autoclaw@z.ai>'],
+    ['Kimi Code', 'Kimi <noreply@moonshot.cn>'],
+    ['OH-MY-PI <noreply@ohmypi.dev>', 'oh-my-pi <omp@can.ac>'],
+    ['Reasonix (DeepSeek) <ai-reasonix@deepseek.com>', 'Reasonix <reasonix@deepseek.com>'],
+    ['Hermes Agent (claude-opus-5-5) <noreply@nousresearch.com>', 'Hermes Agent <noreply@nousresearch.com>'],
+    ['DeepSeek Harness (deepseek-flash)', 'DeepSeek Harness <noreply@deepseek.com>'],
   ];
   for (const [input, expected] of cases) {
     const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
