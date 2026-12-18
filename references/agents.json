@@ -282,14 +282,15 @@
       "email": "no-reply@amazon.com",
       "aliases": ["amazon q", "amazon q developer", "q developer"],
       "patterns": ["^(amazon )?q( developer)?( v?\\d[\\w.-]*)?$"],
-      "linked": "inferred",
+      "linked": "documented",
       "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
         "https://github.com/nuvcai/MiniFi/blob/main/AMAZON_Q_ATTRIBUTION.md — attribution guide: Co-authored-by: Amazon Q Developer <no-reply@amazon.com>",
         "https://api.github.com/search/commits?q=%22no-reply%40amazon.com%22 — 32 public commits carry the address; Amazon Q Developer <no-reply@amazon.com> is the dominant line",
+        "https://github.com/aws/amazon-q-developer-cli — the Q Developer CLI source contains no such address; the guide below is a community convention",
         "https://github.com/nuvcai/MiniFi/commit/f6192decbec86da1ded5ae5a4a180ea953541795 — observed 2026-12-19: no-reply@amazon.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community guide, not an observed vendor default; account linkage unproven. The address is no-reply (hyphenated), not noreply. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "note": "Community guide (a documented convention), not an observed vendor default: the Q Developer CLI source carries no such address. The address is no-reply (hyphenated), not noreply, and it is not linked: GraphQL authors.user is null on the cited commit.",
       "checkedAt": "2026-12-19"
     },
     {
@@ -392,14 +393,15 @@
       "email": "noreply@roocode.com",
       "aliases": ["roo", "roo code", "roocode", "roo-cline"],
       "patterns": ["^roo[ -]?(code|cline)?( v?\\d[\\w.-]*)?$"],
-      "linked": "inferred",
+      "linked": "documented",
       "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
         "https://github.com/jsboige/roo-extensions/blob/main/.roo/rules/01-general.md — community rules: Co-Authored-By: Roo Code <noreply@roocode.com>",
         "https://api.github.com/search/commits?q=%22noreply%40roocode.com%22 — 65 public commits carry the address; Roo Code <noreply@roocode.com> is the dominant line",
+        "https://github.com/RooCodeInc/Roo-Code/blob/main/src/utils/git.ts — Roo Code's own source contains no Co-authored-by writer; the line comes from community rules",
         "https://github.com/mfzf99/StremioSubFaber/commit/454b338009ee7598d969f951d9c207e9d751593e — observed 2026-12-19: noreply@roocode.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention, not an observed vendor default, though public commits carry the line; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "note": "Community convention, not a vendor default (Roo Code's own source writes no trailer), though public commits carry the line. Account linkage unproven: GraphQL authors.user is null on the cited commit.",
       "checkedAt": "2026-12-19"
     },
     {
@@ -408,14 +410,33 @@
       "email": "noreply@qwen.ai",
       "aliases": ["qwen", "qwen code", "qwen cli", "tongyi qianwen"],
       "patterns": ["^(tongyi )?qwen( (code|cli))?( v?\\d[\\w.-]*)?$", "^qwen\\d[\\w.-]*$"],
-      "linked": "inferred",
+      "linked": "documented",
       "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
         "https://github.com/storytold/craft-common-actions/blob/main/actions/refresh-contributors/refresh_contributors.py — maps noreply@qwen.ai to Qwen (Alibaba)",
         "https://api.github.com/search/commits?q=%22noreply%40qwen.ai%22 — 4,046 public commits carry the address; Qwen Code <noreply@qwen.ai> is the most frequent product line, and model names (Qwen 4 Max, Qwen3.8-27B) serve as the display name",
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/config/config.ts — Qwen Code's vendor default writes Qwen-Coder <qwen-coder@alibabacloud.com>, not this address; the qwen.ai line is a community convention",
         "https://github.com/PavelLizunov/VPNRouter/commit/10ef4f70e56eb4106e950742c8fd144f2ac1b12e — observed 2026-12-19: noreply@qwen.ai is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention: Qwen Code itself adds no co-author trailer; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "note": "Community convention, not a vendor default: Qwen Code writes Qwen-Coder <qwen-coder@alibabacloud.com> by default (the qwen-coder entry). This address remains what older and community-tooling commits carry, and it is not linked: GraphQL authors.user is null on the cited commit.",
+      "checkedAt": "2026-12-19"
+    },
+    {
+      "id": "qwen-coder",
+      "name": "Qwen-Coder",
+      "email": "qwen-coder@alibabacloud.com",
+      "aliases": ["qwen coder", "qwen-coder", "qwencoder"],
+      "patterns": ["^qwen[- ]?coder( v?\\d[\\w.-]*)?$"],
+      "assistedBy": "Qwen Code",
+      "linked": "verified",
+      "link": { "status": "linked", "account": "qwencoder", "checkedAt": "2026-12-19" },
+      "sources": [
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/config/config.ts — vendor default: the attribution is written as Qwen-Coder <qwen-coder@alibabacloud.com> whenever general.gitCoAuthor.commit is on (it is by default)",
+        "https://github.com/QwenLM/qwen-code/blob/main/packages/settings/src/config/settingsSchema.ts — gitCoAuthor.commit defaults to true: a Co-authored-by trailer is added to commits made through Qwen Code, alongside a per-file ai-attribution git note",
+        "https://api.github.com/search/commits?q=%22qwen-coder%40alibabacloud.com%22 — 139,277 public commits carry the address; Qwen-Coder <qwen-coder@alibabacloud.com> is the dominant line (91 of the 100 sampled), and model names (Qwen4-35B-A3B) serve as the display name",
+        "https://github.com/satanmaker/gowave-auto-nginx/commit/b3277852e7c9f46c7f97a03e9233ca4b49a94644 — observed 2026-12-19: qwen-coder@alibabacloud.com links to the qwencoder account (GitHub GraphQL authors.user)"
+      ],
+      "note": "Vendor default in Qwen Code: the shell tool appends the trailer to plain inline -m commits (bash, current directory), so most public commits carry it. Model names as the display name fold to Qwen-Coder; the model belongs in Assisted-by. The community address noreply@qwen.ai has its own entry.",
       "checkedAt": "2026-12-19"
     },
     {

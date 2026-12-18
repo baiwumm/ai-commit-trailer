@@ -52,13 +52,13 @@
       "note": "AGENT and AI_AGENT are shared names, so OPENCODE is the one that names this host."
     },
     {
-      "id": "qwen",
+      "id": "qwen-coder",
       "env": ["QWEN_CODE", "QWEN_CODE_SESSION_ID"],
       "sources": [
         "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/shellExecutionService.ts — QWEN_CODE=1 is passed to every command the shell tool runs as a string",
         "https://github.com/QwenLM/qwen-code/blob/main/packages/core/src/services/shellContextEnv.ts — QWEN_CODE_SESSION_ID and QWEN_CODE_PROJECT_DIR are added when they are known"
       ],
-      "note": "Its hooks also receive CLAUDE_PROJECT_DIR and GEMINI_PROJECT_DIR, which is why those names identify nobody."
+      "note": "Qwen Code's vendor default writes the Qwen-Coder identity; its hooks also receive CLAUDE_PROJECT_DIR and GEMINI_PROJECT_DIR, which is why those names identify nobody."
     },
     {
       "id": "crush",

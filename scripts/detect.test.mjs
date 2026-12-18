@@ -100,7 +100,7 @@ describe('detectHost', () => {
     assert.equal(detect({}, { CODEX_TOOL_CALL_ID: 'call_1' }).out, 'Co-authored-by: Codex <noreply@openai.com>');
     for (const [vars, line] of [
       [{ OPENCODE: '1' }, 'Co-authored-by: OpenCode <noreply@opencode.ai>'],
-      [{ QWEN_CODE: '1' }, 'Co-authored-by: Qwen <noreply@qwen.ai>'],
+      [{ QWEN_CODE: '1' }, 'Co-authored-by: Qwen-Coder <qwen-coder@alibabacloud.com>'],
       [{ CRUSH: '1' }, 'Co-authored-by: Crush <crush@charm.land>'],
       [{ GOOSE_TERMINAL: '1' }, 'Co-authored-by: Goose <noreply+goose@block.xyz>'],
       [{ HERMES_TURN_LINEAGE: '1' }, 'Co-authored-by: Hermes Agent <noreply@nousresearch.com>'],
