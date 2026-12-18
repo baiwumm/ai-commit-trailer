@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRegistry, resolveAgent, classifyCoAuthor } from './normalize.mjs';
+import { loadRegistry, resolveAgent, classifyCoAuthor, checkMessage, fixMessage } from './normalize.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'normalize.mjs');
 const registry = loadRegistry();
@@ -186,6 +186,126 @@ test('check flags an Assisted-by host that matches no AI co-author', () => {
 test('check does not demand Assisted-by for human-only co-authors', () => {
   const r = run(['check', '--message', '-'], 'fix: x\n\nCo-authored-by: Human <human@example.com>\n');
   assert.doesNotMatch(r.stdout, /missing-assisted-by/);
+});
+
+// --- unregistered noreply and role mailboxes ---
+
+test('--require-assisted-by demands the disclosure for an unregistered noreply or role mailbox', () => {
+  const line = 'Co-authored-by: SomeBot <bot@somebot.dev>';
+  const missing = run(['check', '--message', '-', '--require-assisted-by'], `fix: x\n\n${line}\n`);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stdout, /missing-assisted-by/);
+  assert.match(missing.stdout, /unknown-agent .*role mailbox/);
+  const disclosed = run(['check', '--message', '-', '--require-assisted-by'], `fix: x\n\n${line}\nAssisted-by: SomeBot:model\n`);
+  assert.equal(disclosed.status, 0);
+  assert.doesNotMatch(disclosed.stdout, /missing-assisted-by|host-mismatch/);
+  // Without the flag the disclosure is a warning, as for any other AI co-author.
+  const plain = run(['check', '--message', '-'], `fix: x\n\n${line}\n`);
+  assert.equal(plain.status, 0);
+});
+
+test('an unknown personal address is not mistaken for an agent', () => {
+  for (const line of ['Human <human@example.com>', 'bors[bot] <bors[bot]@users.noreply.github.com>']) {
+    const r = run(['check', '--message', '-', '--require-assisted-by'], `fix: x\n\nCo-authored-by: ${line}\n`);
+    assert.equal(r.status, 0, line);
+    assert.doesNotMatch(r.stdout, /missing-assisted-by/, line);
+  }
+});
+
+// --- hosts that share one GitHub identity ---
+
+// The shipped registry may hold no shared identity, so these run on a minimal
+// registry in the loaded shape.
+function loadedRegistry(entries) {
+  return entries.map((agent) => ({
+    link: { status: 'unknown', checkedAt: '2026-12-19' },
+    ...agent,
+    aliases: (agent.aliases ?? []).map((a) => a.toLowerCase()),
+    regexes: (agent.patterns ?? []).map((p) => new RegExp(p, 'i')),
+    emails: [agent.email, ...(agent.emails ?? [])].map((e) => e.toLowerCase()),
+  }));
+}
+const SHARED = 'cursoragent@cursor.com';
+const sharedRegistry = loadedRegistry([
+  { id: 'cursor', name: 'Cursor', email: SHARED, aliases: ['cursor', 'cursor agent'], patterns: [] },
+  { id: 'grok-build', name: 'Grok Build', email: SHARED, aliases: ['grok', 'grok build'], patterns: [] },
+]);
+
+test('a host writing its parent identity keeps its own name and passes the host check', () => {
+  const msg = `fix: x\n\nCo-authored-by: Grok Build <${SHARED}>\nAssisted-by: Grok Build:Grok 4.7\n`;
+  const { issues, failed } = checkMessage('stdin', msg, sharedRegistry, { requireAssistedBy: true });
+  assert.equal(failed, false);
+  assert.deepEqual(issues, []);
+  assert.equal(classifyCoAuthor(`Cursor Agent <${SHARED}>`, sharedRegistry).agent.id, 'cursor');
+  const fixed = fixMessage(`fix: x\n\nCo-authored-by: grok build <${SHARED}>\n`, sharedRegistry);
+  assert.match(fixed.text, /Co-authored-by: Grok Build <cursoragent@cursor\.com>/);
+});
+
+test('a shared identity whose name selects no host stays ambiguous', () => {
+  const msg = `fix: x\n\nCo-authored-by: Sonnet <${SHARED}>\n`;
+  const { issues } = checkMessage('stdin', msg, sharedRegistry, {});
+  assert.ok(issues.some(([, code]) => code === 'ambiguous-identity'));
+  const kept = fixMessage(msg, sharedRegistry);
+  assert.equal(kept.text, msg);
+  assert.match(kept.notes.join('\n'), /Ambiguous identity/);
+});
+
+// --- role mailboxes under a registry name ---
+
+test('a noreply or role mailbox on another domain is a wrong address, not another author', () => {
+  for (const [line, canonical] of [
+    ['ZCode <noreply@zcode.dev>', 'ZCode <noreply@zcode.ai>'],
+    ['TraeCode <noreply@trae.ai>', 'Trae <trae-agent@users.noreply.github.com>'],
+    ['Trae <solo-agent@trae.ai>', 'Trae <trae-agent@users.noreply.github.com>'],
+    ['QoderCN <noreply@qoder.cn>', 'Qoder <noreply@qoder.com>'],
+  ]) {
+    const msg = `fix: x\n\nCo-authored-by: ${line}\n`;
+    const checked = run(['check', '--message', '-'], msg);
+    assert.match(checked.stdout, /non-canonical-email/, line);
+    assert.doesNotMatch(checked.stdout, /possible-human/, line);
+    const fixed = run(['fix', '--message', '-'], msg);
+    assert.equal(fixed.stdout, `fix: x\n\nCo-authored-by: ${canonical}\n`, line);
+  }
+});
+
+test('a personal address still keeps a same-named human out of the rewrite path', () => {
+  for (const line of ['Trae <trae.young@gmail.com>', 'ZCode <zcode.person@gmail.com>', 'Jules <jules.dupont@users.noreply.github.com>']) {
+    const msg = `fix: x\n\nCo-authored-by: ${line}\n`;
+    const fixed = run(['fix', '--message', '-'], msg);
+    assert.equal(fixed.stdout, msg, line);
+    assert.match(fixed.stderr, /possibly a human co-author/, line);
+  }
+});
+
+// --- addresses registered to someone else's account ---
+
+test('an address registered to someone else\'s account is an error and is never normalized', () => {
+  const msg = 'fix: x\n\nCo-authored-by: Prime Agent <noreply@github.com>\nAssisted-by: Prime Agent:x\n';
+  const checked = run(['check', '--message', '-'], msg);
+  assert.equal(checked.status, 1);
+  assert.match(checked.stdout, /misattributed-identity/);
+  assert.match(checked.stdout, /web-flow/);
+  const fixed = run(['fix', '--message', '-'], msg);
+  assert.equal(fixed.stdout, msg);
+  assert.match(fixed.stderr, /Credits the GitHub account web-flow/);
+});
+
+// --- link status ---
+
+test('resolve and fix say when a canonical identity is not linked on GitHub', () => {
+  const unlinked = run(['resolve', 'Freebuff']);
+  assert.match(unlinked.stderr, /not linked to a GitHub account/);
+  const linked = run(['resolve', 'Trae']);
+  assert.doesNotMatch(linked.stderr, /not linked/);
+  const fixed = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Freebuff\n');
+  assert.match(fixed.stdout, /Co-authored-by: Freebuff <noreply@freebuff\.com>/);
+  assert.match(fixed.stderr, /not linked to a GitHub account/);
+});
+
+test('check --verbose reports an unlinked identity on an otherwise canonical message', () => {
+  const msg = 'fix: x\n\nCo-authored-by: Freebuff <noreply@freebuff.com>\nAssisted-by: Freebuff:x\n';
+  assert.match(run(['check', '--message', '-'], msg).stdout, /^OK/m);
+  assert.match(run(['check', '--message', '-', '--verbose'], msg).stdout, /unlinked-identity/);
 });
 
 test('check warns on an Assisted-by line outside the trailer block', () => {

@@ -51,6 +51,8 @@ node "$SKILL_DIR/scripts/normalize.mjs" fix --message "$GIT_DIR/COMMIT_TRAILER_M
 - `check` exits 0 on pass, 1 on check failures, 2 on usage, git, or registry errors. Add `--strict` to fail on warnings, `--verbose` to see info-level notes such as unverified links, and `--require-assisted-by` when the repository mandates the `host:model` disclosure (then a missing or malformed `Assisted-by` is an error, not a warning).
 - `fix` rewrites resolvable `Co-authored-by` lines to canonical form, drops duplicates, and gathers stray `Co-authored-by`/`Assisted-by` lines into a blank-line-separated final trailer block. It never edits prose lines — but trailer-shaped lines inside the body, including quoted examples, count as misplaced trailers and are moved. It reports the model names it strips from `Co-authored-by` names in its notes; carry them into `Assisted-by` yourself. `fix --write` only rewrites files inside the git directory. Notes print to stderr.
 - A co-author whose email cannot belong to the agent is treated as a possible human (people are named Claude, Pi, Kimi too — on `users.noreply.github.com` the login decides): both `check` and `fix` keep it untouched. When a name matches several registry identities and no email decides, `check` reports `ambiguous-identity` and `fix` keeps the line; resolve by setting the registry email. Unknown agents are kept, with a note; edit those by hand after confirming the identity. Dependency and CI bots (`dependabot[bot]`, `renovate[bot]`, `github-actions[bot]`, …) report as info-level `known-automation` — they are not AI agents and need no registry entry.
+- A `noreply@` or role mailbox (`bot@`, `something-bot@`, `agent@`) is never a person's address. Under a registry name on another domain it is a wrong address of that agent, and `fix` rewrites it to the canonical one. Unregistered, it counts as an AI co-author, so `--require-assisted-by` demands its disclosure too; an unknown co-author on a personal address stays a plain warning.
+- An address registered to someone else's GitHub account (the `misattributed` list in the registry) is an error, `misattributed-identity`: the trailer credits that account, not the agent. Drop it or use the product's registry identity; `fix` never writes it. Never guess a `login@users.noreply.github.com` address — a login that exists belongs to a real account.
 
 To check the message you are about to write, save it first with `git log -1 --format=%B > "$GIT_DIR/COMMIT_TRAILER_MSG"`, or pipe a heredoc into `check --message -`.
 
@@ -58,7 +60,7 @@ To check the message you are about to write, save it first with `git log -1 --fo
 
 ## Registry
 
-`references/agents.json` holds one entry per agent identity: `id`, `name`, `email`, optional `emails` (alternate addresses the vendor has used — all are treated as that agent), `aliases`, `patterns`, optional `assistedBy` (the host string for `Assisted-by` when it differs from the product name), `linked`, `sources`, `checkedAt`, and an optional `note` for caveats.
+`references/agents.json` holds one entry per agent identity: `id`, `name`, `email`, optional `emails` (alternate addresses the vendor has used — all are treated as that agent), `aliases`, `patterns`, optional `assistedBy` (the host string for `Assisted-by` when it differs from the product name), `linked`, optional `link` (whether the email is bound to a GitHub account: `status` is `linked` with the `account` login, `unlinked`, or `unknown`, plus the `checkedAt` of that observation), `sources`, `checkedAt`, and an optional `note` for caveats. A top-level `misattributed` list holds addresses that resolve to someone else's GitHub account.
 
 Resolution matches the trailer email first (exact match, including `emails`), then the name. When several entries share a name and no email decides, `check` reports `ambiguous-identity` and `fix` leaves the line alone.
 
@@ -66,9 +68,13 @@ Resolution matches the trailer email first (exact match, including `emails`), th
 - `documented` means an official doc, vendor source code, or community test record exists.
 - `inferred` means the email is unproven.
 
+`linked` is about the evidence for the identity; `link.status` is about what GitHub does with it. An identity can be well documented and still `unlinked`: the trailer is then correct, but GitHub shows a plain name with no avatar and no contributor credit. `resolve` and `fix` say so whenever they write an unlinked identity, and `check --verbose` reports it as `unlinked-identity`.
+
 When adding an agent: add aliases for every variant seen in the wild, cite checkable `sources` (official doc page, vendor source file, or concrete community example — never a bare "seen somewhere"), set `checkedAt` to today, and do not mark `verified` without evidence from a real Contributors list. A wrong `verified` is worse than an honest `inferred`. Distinguish vendor defaults (the tool writes the trailer) from community conventions (the tool writes nothing; repositories converged via hooks) — mark the latter in `note`.
 
 One product can have more than one entry when it writes different GitHub identities (for example Copilot CLI/App vs the older GitHub Copilot email). Name matching is shared; when several entries match, the one whose email equals the trailer's email wins.
+
+Several products can also share one email when real commits show each of them writes it — an OEM agent that credits its parent's identity, for instance. Each then has its own entry with its own name, the display name in the trailer selects the entry, and a name that selects none is reported as ambiguous. The `Co-authored-by` line stays as that product writes it; `Assisted-by` names the product that ran the session, not the account owner.
 
 Do not invent an email for an agent that ships none — including `login@users.noreply.github.com` guesses, which assert a specific account exists. Leave it out of the registry and let `check` flag it as unknown so a human decides. Hosts that can commit but write no trailer are listed in `references/conventions.md`; check that list before researching one again.
 
@@ -77,6 +83,6 @@ Do not invent an email for an agent that ships none — including `login@users.n
 - Rewrite pushed history. Normalization applies to new commits; rewriting an existing branch is a separate, explicit decision.
 - Touch the commit body, non-AI trailers, or `Signed-off-by`.
 - Add a trailer when no AI participated.
-- Reuse one agent's email for another product.
+- Give one product another product's email unless real commits show it writes that address; then it gets its own entry that shares the email and keeps its own name.
 
 Read `references/conventions.md` when the trailer semantics or GitHub's recognition rules matter.

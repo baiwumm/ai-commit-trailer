@@ -40,8 +40,13 @@ body:
       description: Official docs, a vendor source file, or a concrete community example.
     validations:
       required: true
-  - type: dropdown
-    id: origin
+    - type: textarea
+      id: link
+      attributes:
+        label: Link check (optional)
+        description: Does the email resolve to a GitHub account? On the commit page a linked co-author shows an avatar and a profile link; in the GraphQL API, authors.user is the login or null.
+    - type: dropdown
+      id: origin
     attributes:
       label: Origin
       options:

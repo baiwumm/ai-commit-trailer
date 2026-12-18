@@ -38,6 +38,31 @@ function isKnownAutomation(name, email) {
   return false;
 }
 
+// A `noreply@` or role mailbox (`bot@`, `something-bot@`, `agent@`) is written
+// by tools, never by a person. Unregistered, it is an unidentified agent; under
+// a registry name, it is a wrong address of that agent rather than another author.
+const ROLE_MAILBOX = /no[-_]?reply|don[-_]?t[-_]?reply/i;
+const ROLE_LOCAL_PART = /^(bot|agent|assistant)([-_.].*)?$|^.*[-_.](bot|agent|assistant)$/i;
+
+function isRoleMailbox(email) {
+  const local = (email ?? '').split('@')[0];
+  return ROLE_MAILBOX.test(local) || ROLE_LOCAL_PART.test(local);
+}
+
+const LINK_STATUS = new Set(['linked', 'unlinked', 'unknown']);
+
+// `link` records whether the email is bound to a GitHub account. Entries written
+// before the field existed derive it: verified means the link was observed.
+function linkOf(agent) {
+  const link = agent.link ?? {};
+  const status = LINK_STATUS.has(link.status) ? link.status : agent.linked === 'verified' ? 'linked' : 'unknown';
+  return { status, account: link.account, checkedAt: link.checkedAt ?? agent.checkedAt };
+}
+
+function unlinkedNote(agent) {
+  return `${agent.name}'s email is not linked to a GitHub account (checked ${agent.link.checkedAt}); the co-author shows as a plain name`;
+}
+
 function loadRegistry() {
   let raw;
   try {
@@ -47,12 +72,17 @@ function loadRegistry() {
     process.exit(2);
   }
   try {
-    return raw.agents.map((agent) => ({
+    const agents = raw.agents.map((agent) => ({
       ...agent,
       aliases: (agent.aliases ?? []).map((a) => a.toLowerCase()),
       regexes: (agent.patterns ?? []).map((p) => new RegExp(p, 'i')),
       emails: [agent.email, ...(agent.emails ?? [])].map((e) => e.toLowerCase()),
+      link: linkOf(agent),
     }));
+    // Addresses that resolve to someone else's GitHub account ride along on the
+    // array, so every resolver sees them without another parameter.
+    agents.misattributed = (raw.misattributed ?? []).map((m) => ({ ...m, email: m.email.toLowerCase() }));
+    return agents;
   } catch (err) {
     console.error(`Invalid pattern in the agent registry: ${err.message}`);
     process.exit(2);
@@ -74,43 +104,77 @@ function githubLogin(email) {
 }
 
 // A resolved name whose email cannot belong to the agent is likely a human who
-// happens to share the name (Claude, Pi, Kimi...). Never rewrite it.
-// users.noreply.github.com belongs to every GitHub account, so on that domain the
-// login (with any `ID+` prefix removed) decides, never the domain.
+// happens to share the name (Claude, Pi, Kimi...). Never rewrite it. Two facts
+// rule a person out: users.noreply.github.com belongs to every GitHub account,
+// so there the login (with any `ID+` prefix removed) decides, never the domain;
+// and nobody owns a noreply or role mailbox.
 function humanLike(agent, email) {
   if (!email || !EMAIL.test(email)) return false;
   const e = email.toLowerCase();
   if (agent.emails.includes(e)) return false;
-  if (emailDomain(e) !== emailDomain(agent.email)) return true;
-  if (GITHUB_NOREPLY.test(agent.email)) return githubLogin(e) !== githubLogin(agent.email);
-  return false; // same non-GitHub vendor domain: an address variant of the agent
+  if (GITHUB_NOREPLY.test(e)) {
+    return !(GITHUB_NOREPLY.test(agent.email) && githubLogin(e) === githubLogin(agent.email));
+  }
+  if (emailDomain(e) === emailDomain(agent.email)) return false; // an address variant of the agent
+  return !isRoleMailbox(e);
+}
+
+function nameMatches(agent, key) {
+  return agent.aliases.includes(key) || agent.regexes.some((re) => re.test(key));
 }
 
 function resolveAgent(name, email, registry) {
   // GitHub attributes by email, so the email is the primary key: a known email
   // resolves even when the display name is a model name or another spelling.
   const e = (email ?? '').toLowerCase();
-  if (e) {
-    const byEmail = registry.find((agent) => agent.emails.includes(e));
-    if (byEmail) return { agent: byEmail, ambiguous: null };
-  }
   const base = (name ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
-  if (!base) return { agent: null, ambiguous: null };
   // Tolerate `Trae (GLM-4.6)` style names with the model stuffed in parentheses.
   const stripped = base.replace(/\s*\([^()]*\)\s*$/, '').trim();
-  const candidates = [...new Set(stripped ? [base, stripped] : [base])];
-  const matches = registry.filter((agent) =>
-    candidates.some((key) => agent.aliases.includes(key) || agent.regexes.some((re) => re.test(key))));
-  if (matches.length === 1) return { agent: matches[0], ambiguous: null };
+  const keys = [...new Set(stripped ? [base, stripped] : [base])];
+  const matchedKeys = (agent) => keys.filter((key) => key && nameMatches(agent, key));
+
+  if (e) {
+    const byEmail = registry.filter((agent) => agent.emails.includes(e));
+    if (byEmail.length === 1) return { agent: byEmail[0], ambiguous: null, matched: matchedKeys(byEmail[0]) };
+    // Several hosts share one GitHub identity (an OEM agent writing its parent's
+    // address): the display name picks the entry, otherwise refuse to guess.
+    if (byEmail.length > 1) {
+      const named = byEmail.filter((agent) => matchedKeys(agent).length > 0);
+      if (named.length === 1) return { agent: named[0], ambiguous: null, matched: matchedKeys(named[0]) };
+      return { agent: null, ambiguous: byEmail, matched: [] };
+    }
+  }
+  if (!base) return { agent: null, ambiguous: null, matched: [] };
+  const matches = registry.filter((agent) => matchedKeys(agent).length > 0);
+  if (matches.length === 1) return { agent: matches[0], ambiguous: null, matched: matchedKeys(matches[0]) };
   // Several entries share the name (Copilot has two identities): refuse to guess.
-  if (matches.length > 1) return { agent: null, ambiguous: matches };
-  return { agent: null, ambiguous: null };
+  if (matches.length > 1) return { agent: null, ambiguous: matches, matched: [] };
+  return { agent: null, ambiguous: null, matched: [] };
+}
+
+function misattributedTo(email, registry) {
+  const e = (email ?? '').toLowerCase();
+  return e ? (registry.misattributed ?? []).find((m) => m.email === e) ?? null : null;
 }
 
 function classifyCoAuthor(value, registry) {
   const { name, email } = splitIdentity(value);
-  const { agent, ambiguous } = resolveAgent(name, email, registry);
-  return { name, email, agent, ambiguous, humanLike: agent ? humanLike(agent, email) : false };
+  const { agent, ambiguous, matched } = resolveAgent(name, email, registry);
+  const misattributed = misattributedTo(email, registry);
+  return {
+    name,
+    email,
+    agent,
+    ambiguous,
+    humanLike: agent ? humanLike(agent, email) : false,
+    misattributed,
+    // Unregistered and not automation: a noreply or role mailbox, or an address
+    // registered to someone else, is nobody's personal address, so it is still
+    // an AI co-author for the disclosure requirement even though nothing can
+    // validate it.
+    unregistered: !agent && !ambiguous && EMAIL.test(email)
+      && (isRoleMailbox(email) || misattributed !== null) && !isKnownAutomation(name, email),
+  };
 }
 
 function parseMessage(text) {
@@ -190,7 +254,7 @@ function clip(value, max = 200) {
 
 function coAuthorIssues(entry, cls, seen) {
   const issues = [];
-  const { agent, ambiguous, humanLike, name, email } = cls;
+  const { agent, ambiguous, humanLike, name, email, misattributed, unregistered } = cls;
   const raw = clip(entry.raw);
 
   if (!email) {
@@ -200,6 +264,12 @@ function coAuthorIssues(entry, cls, seen) {
     issues.push(['error', 'missing-email', `${raw} — missing <email>, GitHub will not parse it${hint}`]);
   } else if (!EMAIL.test(email)) {
     issues.push(['error', 'invalid-email', `${raw} — malformed email`]);
+  }
+
+  if (misattributed) {
+    const seenFrom = misattributed.seenFrom?.length ? ` (seen from ${misattributed.seenFrom.join(', ')})` : '';
+    issues.push(['error', 'misattributed-identity',
+      `${raw} — ${email} is registered to the GitHub account ${misattributed.linksTo}${seenFrom}; the trailer credits that account, not ${name || 'an agent'}`]);
   }
 
   if (ambiguous) {
@@ -223,6 +293,9 @@ function coAuthorIssues(entry, cls, seen) {
     if (agent.linked === 'inferred') {
       issues.push(['info', 'unverified-link', `${agent.name}'s email is unverified; it may not count toward Contributors`]);
     }
+    if (agent.link.status === 'unlinked') {
+      issues.push(['info', 'unlinked-identity', unlinkedNote(agent)]);
+    }
     if (/[()]/.test(name)) {
       issues.push(['warn', 'model-in-name', `${raw} — model info belongs in Assisted-by, not the name`]);
     }
@@ -231,7 +304,9 @@ function coAuthorIssues(entry, cls, seen) {
   } else if (isKnownAutomation(name, email)) {
     issues.push(['info', 'known-automation', `${raw} — dependency/CI bot, not an AI agent; no registry entry needed`]);
   } else if (email) {
-    issues.push(['warn', 'unknown-agent', `${raw} — not in the registry, cannot validate`]);
+    issues.push(['warn', 'unknown-agent', unregistered
+      ? `${raw} — a noreply or role mailbox that is not in the registry; it counts as an AI co-author, so add it to the registry`
+      : `${raw} — not in the registry, cannot validate`]);
   } else {
     issues.push(['warn', 'unknown-agent', `${raw} — not in the registry and missing email`]);
   }
@@ -273,6 +348,7 @@ function checkMessage(label, text, registry, opts = {}) {
   const aiIds = new Set();
   const aiAgents = [];
   const assistedValues = [];
+  let unregistered = false;
   for (const entry of trailer.entries) {
     if (entry.key === 'co-authored-by') {
       const cls = classifyCoAuthor(entry.value, registry);
@@ -280,6 +356,7 @@ function checkMessage(label, text, registry, opts = {}) {
         aiIds.add(cls.agent.id);
         aiAgents.push(cls.agent);
       }
+      if (cls.unregistered) unregistered = true;
       for (const issue of coAuthorIssues(entry, cls, seen)) issues.push(issue);
     } else {
       if (entry.key === 'assisted-by') assistedValues.push(entry.value);
@@ -293,7 +370,9 @@ function checkMessage(label, text, registry, opts = {}) {
     }
   }
 
-  if (aiAgents.length > 0) {
+  // An unregistered noreply or role mailbox cannot be validated, but it is not a
+  // person either, so the disclosure requirement applies to it all the same.
+  if (aiAgents.length > 0 || unregistered) {
     if (assistedValues.length === 0) {
       issues.push([level('missing-assisted-by'), 'missing-assisted-by', `${label} — AI co-author present but no Assisted-by: host:model disclosure`]);
     } else {
@@ -304,12 +383,13 @@ function checkMessage(label, text, registry, opts = {}) {
         }
       }
       // Host correspondence only judges values that parsed; a malformed line
-      // is already reported above and its host tells us nothing.
+      // is already reported above and its host tells us nothing. An unregistered
+      // agent has no entry for its host to correspond to.
       const wellFormed = assistedValues.filter((v) => {
         const i = v.indexOf(':');
         return i > 0 && v.slice(0, i).trim() !== '' && v.slice(i + 1).trim() !== '';
       });
-      if (wellFormed.length > 0 && !wellFormed.some((v) => hostMatchesAgent(v, aiAgents))) {
+      if (aiAgents.length > 0 && wellFormed.length > 0 && !wellFormed.some((v) => hostMatchesAgent(v, aiAgents))) {
         issues.push([level('assisted-by-host-mismatch'), 'assisted-by-host-mismatch',
           `${label} — no Assisted-by host matches the AI co-author (${aiAgents.map((a) => a.name).join(', ')})`]);
       }
@@ -337,13 +417,14 @@ function fixMessage(text, registry) {
   let dropped = 0;
 
   const fixCoAuthor = (raw, value) => {
-    const { name, email, agent, ambiguous, humanLike } = classifyCoAuthor(value, registry);
+    const { name, email, agent, ambiguous, humanLike, misattributed } = classifyCoAuthor(value, registry);
     if (ambiguous) {
       notes.push(`Ambiguous identity (${ambiguous.map((a) => a.name).join(', ')}), kept as-is: ${clip(raw)}`);
       return raw;
     }
     if (!agent) {
-      if (isKnownAutomation(name, email)) notes.push(`Known automation (${(splitIdentity(value).name).trim()}), kept as-is: ${clip(raw)}`);
+      if (misattributed) notes.push(`Credits the GitHub account ${misattributed.linksTo} instead of an agent; kept as-is: ${clip(raw)}`);
+      else if (isKnownAutomation(name, email)) notes.push(`Known automation (${(splitIdentity(value).name).trim()}), kept as-is: ${clip(raw)}`);
       else notes.push(`Unknown agent, kept as-is: ${clip(raw)}`);
       return raw;
     }
@@ -361,7 +442,10 @@ function fixMessage(text, registry) {
     if (parens && parens[1].trim()) {
       notes.push(`Model info "${parens[1].trim()}" removed from the name; disclose it in Assisted-by (host:model): ${clip(raw)}`);
     }
-    if (line !== raw) notes.push(`${clip(raw)}  ->  ${line}`);
+    if (line !== raw) {
+      notes.push(`${clip(raw)}  ->  ${line}`);
+      if (agent.link.status === 'unlinked') notes.push(unlinkedNote(agent));
+    }
     return line;
   };
 
@@ -513,7 +597,9 @@ function resolveProduct(name, registry, model) {
   } else {
     console.error(`# add the disclosure line: Assisted-by: ${host}:<model> — the model name comes from the user or the UI; ask when unknown, never guess`);
   }
-  if (agent.linked === 'inferred') {
+  if (agent.link.status === 'unlinked') {
+    console.error(`# note: ${unlinkedNote(agent)}`);
+  } else if (agent.linked === 'inferred') {
     console.error(`# note: ${agent.name}'s account linkage is unproven (linked=${agent.linked}); the co-author may not link on GitHub`);
   }
   return 0;
