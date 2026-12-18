@@ -8,6 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REGISTRY_PATH = join(SCRIPT_DIR, '..', 'references', 'agents.json');
+const DETECT_PATH = join(SCRIPT_DIR, '..', 'references', 'detect.json');
 
 // A trailer line is `Key: value`. The space after the colon is optional: git's own
 // parser accepts `Key:value`, so we do too. The value may be empty (flagged by check).
@@ -596,17 +597,23 @@ function resolveProduct(name, registry, model) {
     console.error(`"${name}" is not in the registry. If it writes no trailer, list it in references/conventions.md instead; see SKILL.md for the evidence rules.`);
     return 2;
   }
+  return printTrailers(agent, model);
+}
+
+// The two trailer lines of an identity on stdout; what is missing or unsafe
+// about them on stderr, so a consumer can take stdout as is.
+function printTrailers(agent, model, out = console.log, err = console.error) {
   const host = agent.assistedBy ?? agent.name;
-  console.log(`Co-authored-by: ${agent.name} <${agent.email}>`);
+  out(`Co-authored-by: ${agent.name} <${agent.email}>`);
   if (model) {
-    console.log(`Assisted-by: ${host}:${model}`);
+    out(`Assisted-by: ${host}:${model}`);
   } else {
-    console.error(`# add the disclosure line: Assisted-by: ${host}:<model> — the model name comes from the user or the UI; ask when unknown, never guess`);
+    err(`# add the disclosure line: Assisted-by: ${host}:<model> — the model name comes from the user or the UI; ask when unknown, never guess`);
   }
   if (agent.link.status === 'unlinked') {
-    console.error(`# note: ${unlinkedNote(agent)}`);
+    err(`# note: ${unlinkedNote(agent)}`);
   } else if (agent.linked === 'inferred') {
-    console.error(`# note: ${agent.name}'s account linkage is unproven (linked=${agent.linked}); the co-author may not link on GitHub`);
+    err(`# note: ${agent.name}'s account linkage is unproven (linked=${agent.linked}); the co-author may not link on GitHub`);
   }
   return 0;
 }
@@ -885,6 +892,56 @@ function researchRecheck(registry, client, out) {
   return changed > 0 ? 1 : 0;
 }
 
+// --- detect: the agent whose session runs this command ---------------------
+
+// The agent that ran a command is known only from the session variables it
+// sets for that command. The process tree would not do: a desktop app that
+// runs agents also hosts terminals that people type in.
+function loadSignals() {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(DETECT_PATH, 'utf8'));
+  } catch (err) {
+    console.error(`Cannot read the detection signals at ${DETECT_PATH}: ${err.message}`);
+    process.exit(2);
+  }
+  return raw.agents;
+}
+
+// Every signal whose variables are set, each with the names that matched.
+// Only presence counts, and an empty value is not presence.
+function detectAgent(env, signals) {
+  return signals
+    .map((signal) => ({ id: signal.id, via: signal.env.filter((name) => Boolean(env[name])) }))
+    .filter((hit) => hit.via.length > 0);
+}
+
+function detectHost({ model, json }, env, registry, out, err, signals = loadSignals()) {
+  const hits = detectAgent(env, signals);
+  const status = hits.length === 0 ? 'none' : hits.length === 1 ? 'detected' : 'ambiguous';
+  if (json) {
+    out(JSON.stringify({ status, matches: hits }, null, 2));
+    return status === 'detected' ? 0 : status === 'none' ? 1 : 2;
+  }
+  if (status === 'none') {
+    err('No agent session is detected: no variable listed in references/detect.json is set. A person\'s terminal, an agent that sets none of them, and a CI job look the same.');
+    return 1;
+  }
+  if (status === 'ambiguous') {
+    const name = (id) => registry.find((a) => a.id === id)?.name ?? id;
+    err('Several agent sessions are visible, so the one that ran this command is not decided:');
+    for (const hit of hits) err(`  ${name(hit.id)} (${hit.via.join(', ')})`);
+    err('Name the agent that ran the session with `resolve <product>` instead of guessing.');
+    return 2;
+  }
+  const agent = registry.find((a) => a.id === hits[0].id);
+  if (!agent) {
+    err(`references/detect.json lists "${hits[0].id}", which is not in the registry.`);
+    return 2;
+  }
+  return printTrailers(agent, model, out, err);
+}
+
 function usage() {
   console.log(`ai-commit-trailer
 
@@ -898,6 +955,7 @@ function usage() {
                                        --email <addr>  search for one address, with or without a product
                                        --sample <n>    commits to tally, 1-100 (default 100)
   research --recheck                  Re-read every entry's link status from the commit it cites
+  detect [--model <m>]                Print the trailers of the agent session running this command
 
 Options
   --strict               Treat warnings as failures too
@@ -905,7 +963,9 @@ Options
   --verbose              Show info-level notes (e.g. unverified emails)
   --help                 Show this help
 
-Exit codes: 0 pass, 1 check failed or link status changed, 2 usage, git, GitHub, or registry error`);
+Exit codes: 0 pass, one agent detected (detect), or no link status changed (research --recheck);
+           1 findings (check), no agent detected (detect), or a link status changed (research --recheck);
+           2 usage, git, GitHub, registry, or ambiguity error`);
 }
 
 function main(argv) {
@@ -1019,11 +1079,15 @@ function main(argv) {
     return researchReport({ product: positionals[0] ?? opts.email, email: opts.email, sample, json: opts.json }, ghClient, registry, console.log);
   }
 
+  if (command === 'detect') {
+    return detectHost({ model: opts.model, json: opts.json }, process.env, registry, console.log, console.error);
+  }
+
   usage();
   return 2;
 }
 
-export { loadRegistry, resolveAgent, classifyCoAuthor, humanLike, parseMessage, checkMessage, fixMessage, tallyCoAuthors, pickAddresses, linkOn, citedCommits, authorsQuery, researchReport, researchRecheck };
+export { loadRegistry, resolveAgent, classifyCoAuthor, humanLike, parseMessage, checkMessage, fixMessage, tallyCoAuthors, pickAddresses, linkOn, citedCommits, authorsQuery, researchReport, researchRecheck, detectAgent, detectHost };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(main(process.argv.slice(2)));

@@ -119,6 +119,26 @@ Some hosts do write a `Co-authored-by` line, but no single `Name <email>` is the
 
 Some agents write well-formed trailers that do resolve — to an account that is not theirs. Grok Build writes Cursor's agent address; Muse sessions running Claude models write Anthropic's. GitHub credits whoever owns the email, whatever the display name says. When the line is stable, the registry keeps an entry with the host's own name on the shared address (as for Grok Build), so `Assisted-by` still names the host that ran the session; otherwise the host stays in the table above. Never repair such a line by inventing an address for the host.
 
+## Detecting the agent session
+
+`detect` names the agent whose session runs a command by the session variables the agent sets for it. `references/detect.json` lists them, and it is short on purpose: a name goes in only when the host's documentation, its source, or an observed session shows that the host sets it for the commands it runs.
+
+| Host | Variables | Evidence |
+| --- | --- | --- |
+| ZCode | `ZCODE_SESSION_ID`, `ZCODE_PROJECT_DIR` | Observed on 2026-12-19 in a command run by a ZCode desktop session on Windows |
+| Claude Code | `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION` | https://code.claude.com/docs/en/env-vars — both set to `1` in the subprocesses Claude Code spawns |
+| Codex | `CODEX_TOOL_CALL_ID`, `CODEX_SESSION_ID`; `CODEX_SANDBOX` and `CODEX_SANDBOX_NETWORK_DISABLED` under a sandbox | https://github.com/openai/codex/blob/main/codex-rs/core/src/exec_env.rs and `unified_exec/process_manager.rs` |
+| Gemini CLI | `GEMINI_CLI_IN_SHELL` | https://github.com/google-gemini/gemini-cli/blob/main/packages/core/src/services/shellExecutionService.ts — injected into the child process environment |
+| Copilot CLI | `COPILOT_CLI`, `COPILOT_AGENT_SESSION_ID` | https://github.com/github/copilot-cli/blob/main/changelog.md |
+
+Three rules keep the list honest:
+
+- **A shared name identifies nobody.** `CLAUDE_PROJECT_DIR` and `CLAUDE_CODE_SESSION_ID` look like Claude Code, but ZCode sets both with the values of its own `ZCODE_PROJECT_DIR` and `ZCODE_SESSION_ID`, and Grok Build documents `CLAUDE_PROJECT_DIR` as an alias for hooks. Claude Code is therefore recognized by `CLAUDECODE`, which ZCode leaves unset. `CLAUDECODE=0` or an empty value does not count.
+- **Only presence is read.** The value of a session variable is an implementation detail: Codex documents that `CODEX_SANDBOX` is `seatbelt` today and may change.
+- **Hooks are not commands.** A variable documented for hook scripts (Grok Build's `CURSOR_PROJECT_DIR`, Qoder's `QODER_` configuration names) says nothing about the shell commands the agent runs, so it is not listed until a command is shown to carry it.
+
+An agent with no listed variable is not detectable this way, and `detect` exits 1 for it exactly as for a person's terminal or a CI job. That is not evidence that no agent participated: decide from the product that ran the session, as the procedure in SKILL.md says. The process tree is not consulted, because a desktop app that runs agents also hosts terminals that people type in.
+
 ## Keeping the registry current
 
 - Prefer `check --range` on real repositories over vendor lists: it shows the identities collaborators actually use, and every `unknown-agent` warning is a candidate.
