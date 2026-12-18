@@ -756,7 +756,7 @@ test('list --json emits the registry file', () => {
 test('resolve prints the canonical trailer pair', () => {
   const r = run(['resolve', 'Trae', '--model', 'GLM-4.6']);
   assert.equal(r.status, 0);
-  assert.match(r.stdout, new RegExp(`Co-authored-by: Trae <${T.replace(/[.+@]/g, '\\$&')}>`));
+  assert.match(r.stdout, new RegExp(`Co-authored-by: Trae <${T.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}>`));
   assert.match(r.stdout, /Assisted-by: Trae Agent:GLM-4\.6/);
 });
 
