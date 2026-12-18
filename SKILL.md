@@ -50,6 +50,7 @@ node "$SKILL_DIR/scripts/normalize.mjs" fix --message "$GIT_DIR/COMMIT_TRAILER_M
 node "$SKILL_DIR/scripts/normalize.mjs" research Warp
 node "$SKILL_DIR/scripts/normalize.mjs" research --email agent@warp.dev
 node "$SKILL_DIR/scripts/normalize.mjs" research --recheck
+node "$SKILL_DIR/scripts/normalize.mjs" hook --install
 ```
 
 - `check` exits 0 on pass, 1 on check failures, 2 on usage, git, or registry errors. Add `--strict` to fail on warnings, `--verbose` to see info-level notes such as unverified links, and `--require-assisted-by` when the repository mandates the `host:model` disclosure (then a missing or malformed `Assisted-by` is an error, not a warning).
@@ -61,6 +62,7 @@ node "$SKILL_DIR/scripts/normalize.mjs" research --recheck
 - `research` collects the evidence for a registry entry from public commits. It needs the GitHub CLI (`gh`, logged in). `research <Product>` searches GitHub for `"Co-authored-by: <Product>"`, tallies the distinct lines that up to 100 matching commits carry, and asks GitHub what each address resolves to on a commit that carries it: an account login, no account, or not parsed as a co-author. It prints `sources` lines ready to cite — the search, and the commit with the observed status — then says whether the registry already has the product. `--email <addr>` searches for one address instead, with or without a product; `--sample <n>` tallies fewer commits (1–100); `--json` returns the tally as data.
 - `research --recheck` repeats the address check on the commit each registry entry cites and exits 1 when an entry's `link.status` no longer holds. Bring such an entry up to date with the observed status, the date, and the commit.
 - GitHub allows about two commit searches a minute. Run `research` for one product at a time and wait a minute after a `GitHub rate limit` failure.
+- `hook --install` writes a `commit-msg` hook into the repository that normalizes the message with `fix --write` and then runs `check` on it, so every commit in that repository passes through both. `--strict` and `--require-assisted-by` are passed to `check`; `--warn` reports findings but lets the commit through; `--no-fix` installs the check without the rewrite; `hook --uninstall` removes it. The hook touches nothing else: a `commit-msg` file that this skill did not install is refused, never overwritten, and not removed by `--uninstall`. It never blocks on a broken environment — no `node`, no skill, a non-UTF-8 `i18n.commitEncoding`, or an unreadable file all let the commit through — so installing it cannot trap a commit.
 
 To check the message you are about to write, save it first with `git log -1 --format=%B > "$GIT_DIR/COMMIT_TRAILER_MSG"`, or pipe a heredoc into `check --message -`.
 

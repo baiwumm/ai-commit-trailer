@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ai-commit-trailer: validate and normalize AI attribution trailers in commit messages.
 // Only trailer lines are touched; prose and history are never rewritten.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -942,6 +942,95 @@ function detectHost({ model, json }, env, registry, out, err, signals = loadSign
   return printTrailers(agent, model, out, err);
 }
 
+// --- hook: an optional commit-msg gate -------------------------------------
+
+const HOOK_MARKER = '# ai-commit-trailer commit-msg hook';
+
+function gitOut(args) {
+  const res = spawnSync('git', args, { encoding: 'utf8' });
+  return res.status === 0 ? res.stdout.trim() : '';
+}
+
+// Where git looks for the commit-msg hook: core.hooksPath when it is set
+// (absolute, or relative to the repository root), else the git directory.
+function hookPath() {
+  const configured = gitOut(['config', 'core.hooksPath']);
+  if (configured) {
+    if (isAbsolute(configured)) return join(configured, 'commit-msg');
+    const root = gitOut(['rev-parse', '--show-toplevel']);
+    return root ? join(root, configured, 'commit-msg') : null;
+  }
+  const dir = gitOut(['rev-parse', '--absolute-git-dir']);
+  return dir ? join(dir, 'hooks', 'commit-msg') : null;
+}
+
+// The hook normalizes the message, then checks it. Anything missing in the
+// environment (no node, no skill, a non-UTF-8 encoding) lets the commit
+// through: a broken hook must never swallow someone's work.
+function hookScript({ fix, warn, flags }, skillDir) {
+  const skill = skillDir.replaceAll('\\', '/').replace(/'/g, `'\\''`);
+  return [
+    '#!/bin/sh',
+    HOOK_MARKER,
+    '# Normalizes and checks the message, then lets git decide. Edit by hand',
+    '# or reinstall with `hook --install`; `hook --uninstall` removes it.',
+    `SKILL='${skill}'`,
+    'msg="$1"',
+    '[ -n "$msg" ] || exit 0',
+    'command -v node >/dev/null 2>&1 || exit 0',
+    'encoding="$(git config i18n.commitEncoding || true)"',
+    'case "$encoding" in "" | UTF-8 | utf-8 | UTF8 | utf8) ;; *) exit 0 ;; esac',
+    '# fix --write only rewrites files inside the git directory, so the hook',
+    '# works no matter who runs it and from where.',
+    'root="$(git rev-parse --show-toplevel 2>/dev/null)" && cd "$root" || true',
+    '[ -f "$SKILL/scripts/normalize.mjs" ] || exit 0',
+    fix ? 'node "$SKILL/scripts/normalize.mjs" fix --message "$msg" --write >/dev/null || true' : '# normalization skipped at install time (--no-fix)',
+    `node "$SKILL/scripts/normalize.mjs" check${flags ? ` ${flags}` : ''} --message "$msg"`,
+    'status=$?',
+    warn ? '[ "$status" -ne 0 ] && exit 0' : '# failures block the commit',
+    'exit "$status"',
+  ].join('\n') + '\n';
+}
+
+function hookCommand(opts, skillDir = join(SCRIPT_DIR, '..')) {
+  const path = hookPath();
+  if (!path) {
+    console.error('hook needs a git repository: run inside one');
+    return 2;
+  }
+  if (opts.uninstall) {
+    let current = null;
+    try { current = readFileSync(path, 'utf8'); } catch { current = null; }
+    if (current === null) {
+      console.error(`No commit-msg hook at ${path}`);
+      return 1;
+    }
+    if (!current.includes(HOOK_MARKER)) {
+      console.error(`${path} was not installed by this skill; remove it yourself if it should go`);
+      return 2;
+    }
+    rmSync(path);
+    console.log(`Removed ${path}`);
+    return 0;
+  }
+  if (!opts.install) {
+    usage();
+    return 2;
+  }
+  let current = '';
+  try { current = readFileSync(path, 'utf8'); } catch { current = ''; }
+  if (current && !current.includes(HOOK_MARKER)) {
+    console.error(`${path} already exists and was not installed by this skill; refusing to overwrite it`);
+    return 2;
+  }
+  const flags = [opts.strict ? '--strict' : '', opts.requireAssistedBy ? '--require-assisted-by' : ''].filter(Boolean).join(' ');
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, hookScript({ fix: !opts.noFix, warn: opts.warn, flags }, skillDir), 'utf8');
+  chmodSync(path, 0o755);
+  console.log(current ? `Replaced our hook at ${path}` : `Installed ${path}`);
+  return 0;
+}
+
 function usage() {
   console.log(`ai-commit-trailer
 
@@ -956,6 +1045,11 @@ function usage() {
                                        --sample <n>    commits to tally, 1-100 (default 100)
   research --recheck                  Re-read every entry's link status from the commit it cites
   detect [--model <m>]                Print the trailers of the agent session running this command
+  hook --install                      Install a commit-msg hook that normalizes, then checks the message
+                                       --strict / --require-assisted-by  options passed to check
+                                       --warn   report findings but let the commit through
+                                       --no-fix install the check without rewriting the message
+  hook --uninstall                    Remove the hook, and only if this skill installed it
 
 Options
   --strict               Treat warnings as failures too
@@ -982,6 +1076,10 @@ function main(argv) {
     ['--write', 'write'],
     ['--json', 'json'],
     ['--recheck', 'recheck'],
+    ['--install', 'install'],
+    ['--uninstall', 'uninstall'],
+    ['--warn', 'warn'],
+    ['--no-fix', 'noFix'],
   ]);
   const VALUED = new Set(['--message', '--range', '--model', '--email', '--sample']);
   const opts = { strict: false, verbose: false, requireAssistedBy: false, write: false, json: false, recheck: false, message: undefined, range: undefined, model: undefined, email: undefined, sample: undefined };
@@ -1081,6 +1179,10 @@ function main(argv) {
 
   if (command === 'detect') {
     return detectHost({ model: opts.model, json: opts.json }, process.env, registry, console.log, console.error);
+  }
+
+  if (command === 'hook') {
+    return hookCommand(opts);
   }
 
   usage();

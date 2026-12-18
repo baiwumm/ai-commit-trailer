@@ -50,6 +50,8 @@ node scripts/normalize.mjs research Warp
 
 `detect` names the agent session that runs the command, from the session variables listed in `references/detect.json`, and prints its trailers: exit 0 when one is found, 1 when none of the listed variables is set (a person's terminal, an agent that sets none, or CI), 2 when several sessions are visible at once. It reads whether a name is set, never its value, and it never guesses.
 
+`hook --install` writes an opt-in `commit-msg` hook into the repository that normalizes the message and runs `check` before every commit (`--warn` to report without blocking, `--strict`/`--require-assisted-by` passed through, `hook --uninstall` to remove it). It never overwrites a hook it did not install, and a missing `node`, a missing skill, or a non-UTF-8 encoding lets the commit through rather than trapping it.
+
 ## Registry
 
 `references/agents.json` maps each agent to a canonical name, email, and aliases (plus optional alternate `emails` the vendor has used). Resolution matches the trailer email first, then the name; entries distinguish vendor defaults from community conventions the tool itself does not write. Each entry carries `linked`, one of `verified`, `documented`, or `inferred`, plus checkable `sources` and `checkedAt`. A product can have more than one entry when it writes different GitHub identities, and several products can share one email when real commits show each writes it — in both cases the trailer picks the entry and an ambiguous one is reported, never guessed. An optional `link` field records whether the email is bound to a GitHub account (`linked` with the account login, `unlinked`, or `unknown`), so the skill can say when a correct trailer will still show only a plain name.
