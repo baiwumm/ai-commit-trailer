@@ -44,7 +44,7 @@ body:
       id: link
       attributes:
         label: Link check (optional)
-        description: Does the email resolve to a GitHub account? On the commit page a linked co-author shows an avatar and a profile link; in the GraphQL API, authors.user is the login or null.
+        description: "Does the email resolve to a GitHub account? On the commit page a linked co-author shows an avatar and a profile link; in the GraphQL API, authors.user is the login or null. `node scripts/normalize.mjs research <Product>` prints it."
     - type: dropdown
       id: origin
     attributes:
