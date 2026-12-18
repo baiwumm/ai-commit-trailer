@@ -141,6 +141,12 @@ function resolveAgent(name, email, registry) {
     if (byEmail.length > 1) {
       const named = byEmail.filter((agent) => matchedKeys(agent).length > 0);
       if (named.length === 1) return { agent: named[0], ambiguous: null, matched: matchedKeys(named[0]) };
+      // When no name decides, the entry that owns the address stands in, exactly
+      // as it would have alone — unless every sharing host claims it as its own.
+      const owners = byEmail.filter((agent) => agent.email === e);
+      if (named.length === 0 && owners.length === 1) {
+        return { agent: owners[0], ambiguous: null, matched: matchedKeys(owners[0]) };
+      }
       return { agent: null, ambiguous: byEmail, matched: [] };
     }
   }

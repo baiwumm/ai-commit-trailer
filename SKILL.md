@@ -74,7 +74,7 @@ When adding an agent: add aliases for every variant seen in the wild, cite check
 
 One product can have more than one entry when it writes different GitHub identities (for example Copilot CLI/App vs the older GitHub Copilot email). Name matching is shared; when several entries match, the one whose email equals the trailer's email wins.
 
-Several products can also share one email when real commits show each of them writes it — an OEM agent that credits its parent's identity, for instance. Each then has its own entry with its own name, the display name in the trailer selects the entry, and a name that selects none is reported as ambiguous. The `Co-authored-by` line stays as that product writes it; `Assisted-by` names the product that ran the session, not the account owner.
+Several products can also share one email when real commits show each of them writes it — an OEM agent that credits its parent's identity, for instance. Each then has its own entry with its own name, the display name in the trailer selects the entry, and a name that selects none falls back to the entry whose own address it is, or is reported as ambiguous when every sharing host claims the address as its own. The `Co-authored-by` line stays as that product writes it; `Assisted-by` names the product that ran the session, not the account owner.
 
 Do not invent an email for an agent that ships none — including `login@users.noreply.github.com` guesses, which assert a specific account exists. Leave it out of the registry and let `check` flag it as unknown so a human decides. Hosts that can commit but write no trailer are listed in `references/conventions.md`; check that list before researching one again.
 

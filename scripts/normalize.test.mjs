@@ -250,6 +250,15 @@ test('a shared identity whose name selects no host stays ambiguous', () => {
   assert.match(kept.notes.join('\n'), /Ambiguous identity/);
 });
 
+test('a borrowed address under a name nobody owns falls back to the entry that owns it', () => {
+  const borrowed = loadedRegistry([
+    { id: 'gemini', name: 'Gemini', email: 'noreply@google.com', aliases: ['gemini'], patterns: [] },
+    { id: 'antigravity', name: 'Antigravity', email: 'antigravity@google.com', emails: ['noreply@google.com'], aliases: ['antigravity'], patterns: [] },
+  ]);
+  assert.equal(classifyCoAuthor('Some Model <noreply@google.com>', borrowed).agent.id, 'gemini');
+  assert.equal(classifyCoAuthor('Antigravity <noreply@google.com>', borrowed).agent.id, 'antigravity');
+});
+
 // --- role mailboxes under a registry name ---
 
 test('a noreply or role mailbox on another domain is a wrong address, not another author', () => {
