@@ -33,6 +33,16 @@ The `linked` field in `references/agents.json` records exactly this conclusion:
 - `documented` — an official doc or community test record exists, but not verified locally
 - `inferred` — guessed from the vendor domain, unproven
 
+`linked` grades the evidence for the identity; the entry's `link` field records what GitHub does with the address, because the two are independent — most vendors never register the address, so a well-documented identity is often `unlinked`:
+
+- `linked` — the email resolves to an account; recorded with its `account` login
+- `unlinked` — the email resolves to no account; the commit shows a plain name with no avatar and no contributor credit
+- `unknown` — not checked
+
+The check is a GraphQL query for the commit's `authors`: an email that resolves to no user has `user: null`. Record the date in `link.checkedAt` and cite the commit in `sources`. Re-check before promoting an entry, and whenever a vendor announces it registered an address.
+
+An address can also resolve to the *wrong* account. A guessed `login@users.noreply.github.com` belongs to whoever holds that login, and `noreply@github.com` is registered to GitHub's own `web-flow` account. Such addresses belong in the registry's `misattributed` list, which `check` fails as `misattributed-identity`; never normalize a trailer toward one.
+
 ## Common mistakes
 
 | Spelling | Problem |
@@ -42,6 +52,8 @@ The `linked` field in `references/agents.json` records exactly this conclusion:
 | `Co-authored-by: Trae (GLM-4.6) <...>` | Model name inside the human name; GitHub displays it literally as a name |
 | One agent, many spellings | Fragmented contributor stats that cannot be merged |
 | No blank line before the trailer | Treated as body text; not parsed |
+| `Co-authored-by: ZCode <noreply@zcode.dev>` | A `noreply` or role mailbox is never a person's address; under a registry name it is a wrong address, and `fix` rewrites it to the canonical one |
+| `Co-authored-by: Prime Agent <noreply@github.com>` | The address is registered to GitHub's `web-flow` account, so the trailer credits GitHub; listed in `misattributed`, fails as `misattributed-identity` |
 
 ## Where the model name goes
 
@@ -96,4 +108,5 @@ A weak sighting is not an identity. Warp commits have been seen with `Co-authore
 - Prefer `check --range` on real repositories over vendor lists: it shows the identities collaborators actually use, and every `unknown-agent` warning is a candidate.
 - Add one entry per product, with aliases and patterns for model-name and spelling variants. Do not add an entry per model.
 - Only add a `Name <email>` that a vendor source or a real commit shows. Leave the rest to the `unknown-agent` warning.
+- Record `link.status` from a real observation: an identity that resolves to no account is `unlinked`, however well it is documented.
 - Re-verify the account link before promoting an entry from `documented` or `inferred` to `verified`.
