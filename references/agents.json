@@ -283,12 +283,14 @@
       "aliases": ["amazon q", "amazon q developer", "q developer"],
       "patterns": ["^(amazon )?q( developer)?( v?\\d[\\w.-]*)?$"],
       "linked": "inferred",
-      "link": { "status": "unlinked", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
-        "https://github.com/nuvcai/MiniFi/blob/main/AMAZON_Q_ATTRIBUTION.md — attribution guide: Co-authored-by: Amazon Q Developer <no-reply@amazon.com>"
+        "https://github.com/nuvcai/MiniFi/blob/main/AMAZON_Q_ATTRIBUTION.md — attribution guide: Co-authored-by: Amazon Q Developer <no-reply@amazon.com>",
+        "https://api.github.com/search/commits?q=%22no-reply%40amazon.com%22 — 32 public commits carry the address; Amazon Q Developer <no-reply@amazon.com> is the dominant line",
+        "https://github.com/nuvcai/MiniFi/commit/f6192decbec86da1ded5ae5a4a180ea953541795 — observed 2026-12-19: no-reply@amazon.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community guide, not an observed vendor default; account linkage unproven. The address is no-reply (hyphenated), not noreply. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
-      "checkedAt": "2026-12-02"
+      "note": "Community guide, not an observed vendor default; account linkage unproven. The address is no-reply (hyphenated), not noreply. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "devin",
@@ -346,12 +348,14 @@
       "aliases": ["continue", "continue cli", "continue dev"],
       "patterns": ["^continue( (cli|dev))?( v?\\d[\\w.-]*)?$"],
       "linked": "documented",
-      "link": { "status": "unlinked", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
-        "https://github.com/continuedev/continue/blob/main/extensions/cli/src/systemMessage.ts — vendor commit template: Co-Authored-By: Continue <noreply@continue.dev>"
+        "https://github.com/continuedev/continue/blob/main/extensions/cli/src/systemMessage.ts — vendor commit template: Co-Authored-By: Continue <noreply@continue.dev>",
+        "https://api.github.com/search/commits?q=%22noreply%40continue.dev%22 — 10,071 public commits carry the address; Continue <noreply@continue.dev> is the dominant line",
+        "https://github.com/JakubNer/WindowsPowerShell/commit/e5e1f7b895feb3d5421046edd760187241cff209 — observed 2026-12-19: noreply@continue.dev is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Vendor commit template exists, but account linkage is not observed as of 2026-12-02: GraphQL authors.user is null on sampled public commits carrying the address.",
-      "checkedAt": "2026-12-02"
+      "note": "Vendor commit template exists, but account linkage is not observed as of 2026-12-19: GraphQL authors.user is null on the cited commit.",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "goose",
@@ -389,12 +393,14 @@
       "aliases": ["roo", "roo code", "roocode", "roo-cline"],
       "patterns": ["^roo[ -]?(code|cline)?( v?\\d[\\w.-]*)?$"],
       "linked": "inferred",
-      "link": { "status": "unlinked", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
-        "https://github.com/jsboige/roo-extensions/blob/main/.roo/rules/01-general.md — community rules: Co-Authored-By: Roo Code <noreply@roocode.com>"
+        "https://github.com/jsboige/roo-extensions/blob/main/.roo/rules/01-general.md — community rules: Co-Authored-By: Roo Code <noreply@roocode.com>",
+        "https://api.github.com/search/commits?q=%22noreply%40roocode.com%22 — 65 public commits carry the address; Roo Code <noreply@roocode.com> is the dominant line",
+        "https://github.com/mfzf99/StremioSubFaber/commit/454b338009ee7598d969f951d9c207e9d751593e — observed 2026-12-19: noreply@roocode.com is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention, not an observed vendor default; account linkage unproven. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
-      "checkedAt": "2026-12-02"
+      "note": "Community convention, not an observed vendor default, though public commits carry the line; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "qwen",
@@ -403,12 +409,14 @@
       "aliases": ["qwen", "qwen code", "qwen cli", "tongyi qianwen"],
       "patterns": ["^(tongyi )?qwen( (code|cli))?( v?\\d[\\w.-]*)?$", "^qwen\\d[\\w.-]*$"],
       "linked": "inferred",
-      "link": { "status": "unlinked", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
-        "https://github.com/storytold/craft-common-actions/blob/main/actions/refresh-contributors/refresh_contributors.py — maps noreply@qwen.ai to Qwen (Alibaba)"
+        "https://github.com/storytold/craft-common-actions/blob/main/actions/refresh-contributors/refresh_contributors.py — maps noreply@qwen.ai to Qwen (Alibaba)",
+        "https://api.github.com/search/commits?q=%22noreply%40qwen.ai%22 — 4,046 public commits carry the address; Qwen Code <noreply@qwen.ai> is the most frequent product line, and model names (Qwen 4 Max, Qwen3.8-27B) serve as the display name",
+        "https://github.com/PavelLizunov/VPNRouter/commit/10ef4f70e56eb4106e950742c8fd144f2ac1b12e — observed 2026-12-19: noreply@qwen.ai is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Community convention: Qwen Code itself adds no co-author trailer; account linkage unproven. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
-      "checkedAt": "2026-12-02"
+      "note": "Community convention: Qwen Code itself adds no co-author trailer; account linkage unproven. Not observed linking as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "minimax",
@@ -433,13 +441,14 @@
       "aliases": ["cline", "cline cli", "cline code", "cline bot"],
       "patterns": ["^cline( (cli|code|bot))?$"],
       "linked": "documented",
-      "link": { "status": "unlinked", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
         "https://github.com/cline/cline — the Cline agent repository (CLI, IDE, SDK)",
-        "https://api.github.com/search/commits?q=%22noreply%40cline.bot%22 — 747 commits; observed Cline (AI coding agent) <noreply@cline.bot> and Cline <noreply@cline.bot>"
+        "https://api.github.com/search/commits?q=%22noreply%40cline.bot%22 — 837 public commits carry the address; Cline <noreply@cline.bot> is the dominant line (69 of the 100 sampled), alongside Cline (AI coding agent) and model-name forms",
+        "https://github.com/JKim-99/prefer_place/commit/00221053732a54f224742c4e2afea6278320128b — observed 2026-12-19: noreply@cline.bot is not linked to any account (GitHub GraphQL authors.user null)"
       ],
-      "note": "Observed trailers include Cline (AI coding agent) and Cline (model); normalization drops the parenthetical. Account linkage not observed as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
-      "checkedAt": "2026-12-02"
+      "note": "Observed trailers include Cline (AI coding agent) and Cline (model); normalization drops the parenthetical. Account linkage not observed as of 2026-12-19 (GraphQL authors.user null on the cited commit).",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "factory-droid",
@@ -569,15 +578,15 @@
       "aliases": ["stepfun", "stepcode", "stepfun stepcode", "step code"],
       "patterns": ["^step ?fun( (code|agent|cli|desktop))?( v?\\d[\\w.-]*)?$", "^step[- ]?\\d[\\w. -]*$"],
       "linked": "documented",
-      "link": { "status": "unknown", "checkedAt": "2026-12-02" },
+      "link": { "status": "unlinked", "checkedAt": "2026-12-19" },
       "sources": [
         "https://api.github.com/search/commits?q=%22noreply%40stepfun.com%22 — 116 public commits carry the address; the model-name form Step 5 Preview (83) dominates the plain StepFun (17)",
-        "https://github.com/sacrtap/customer_platform_vk/commit/a6f338626a97336fb00afd8cce5f42fe436ed9e5 — observed trailer: Co-authored-by: StepFun <noreply@stepfun.com>",
+        "https://github.com/sacrtap/customer_platform_vk/commit/a6f338626a97336fb00afd8cce5f42fe436ed9e5 — observed trailer: Co-authored-by: StepFun <noreply@stepfun.com>; observed 2026-12-19: noreply@stepfun.com is not linked to any account (GitHub GraphQL authors.user null)",
         "https://github.com/haiggoh/resume-interrupted/commit/80f244ee9577394612bf365eaf61cabf5b13a13b — observed trailer: Co-authored-by: Step 5 Preview <noreply@stepfun.com>",
         "https://github.com/franckrasolo/dotfiles.nix/blob/main/.config/git/trailers/assistants.txt — community trailers list maps StepFun to noreply@stepfun.com"
       ],
-      "note": "StepFun's coding-agent identity; the StepCode desktop app is code-signed by Shanghai StepFun Intelligent Technology. Observed trailers use the active model name (e.g. Step 5 Preview) more often than the product name, so normalization folds them to StepFun and the model belongs in Assisted-by. Whether the StepCode app writes the trailer by default is unconfirmed. Account linkage not observed as of 2026-12-02.",
-      "checkedAt": "2026-12-02"
+      "note": "StepFun's coding-agent identity; the StepCode desktop app is code-signed by Shanghai StepFun Intelligent Technology. Observed trailers use the active model name (e.g. Step 5 Preview) more often than the product name, so normalization folds them to StepFun and the model belongs in Assisted-by. Whether the StepCode app writes the trailer by default is unconfirmed. noreply@stepfun.com is not linked to any account (GitHub GraphQL authors.user null) as of 2026-12-19.",
+      "checkedAt": "2026-12-19"
     },
     {
       "id": "warp",
