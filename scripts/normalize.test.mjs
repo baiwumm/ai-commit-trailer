@@ -615,6 +615,65 @@ test('keeps a human named Step away from the StepFun entry', () => {
   assert.match(r.stderr, /possibly a human co-author/);
 });
 
+test('fix resolves the 2026-12-23 local-agent registry additions', () => {
+  const cases = [
+    ['CommandCodeBot <noreply@commandcode.ai>', 'CommandCodeBot <noreply@commandcode.ai>'],
+    ['command-code <noreply@commandcode.ai>', 'CommandCodeBot <noreply@commandcode.ai>'],
+    ['AtomCode <noreply@atomgit.com>', 'AtomCode <noreply@atomgit.com>'],
+    ['AtomCode (glm5.3-flash) <noreply@atomgit.com>', 'AtomCode <noreply@atomgit.com>'],
+    ['AtomCode (lumen-alpha) <noreply@atomgit.com>', 'AtomCode <noreply@atomgit.com>'],
+    ['Doubao <noreply@doubao.com>', 'Doubao <noreply@doubao.com>'],
+    ['Doubao Work <noreply@doubao.com>', 'Doubao <noreply@doubao.com>'],
+    ['Doubao-Seed-2.1 <noreply@doubao.com>', 'Doubao <noreply@doubao.com>'],
+    ['豆包 <noreply@doubao.com>', 'Doubao <noreply@doubao.com>'],
+  ];
+  for (const [input, expected] of cases) {
+    const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
+    assert.equal(r.status, 0, input);
+    assert.equal(r.stdout, `fix: x\n\nCo-authored-by: ${expected}\n`, input);
+  }
+});
+
+test('fix fills canonical emails for name-only trailers of the new identities', () => {
+  const cases = [
+    ['Command Code', 'CommandCodeBot <noreply@commandcode.ai>'],
+    ['CommandCodeBot', 'CommandCodeBot <noreply@commandcode.ai>'],
+    ['Doubao Work', 'Doubao <noreply@doubao.com>'],
+    ['豆包', 'Doubao <noreply@doubao.com>'],
+  ];
+  for (const [input, expected] of cases) {
+    const r = run(['fix', '--message', '-'], `fix: x\n\nCo-authored-by: ${input}\n`);
+    assert.equal(r.status, 0, input);
+    assert.equal(r.stdout, `fix: x\n\nCo-authored-by: ${expected}\n`, input);
+  }
+});
+
+test('keeps humans with personal emails away from the new identities', () => {
+  const humanMsgs = [
+    'fix: x\n\nCo-authored-by: AtomCode <atom.person@gmail.com>\n',
+    'fix: x\n\nCo-authored-by: Doubao <doubao.dev@gmail.com>\n',
+  ];
+  for (const msg of humanMsgs) {
+    const r = run(['fix', '--message', '-'], msg);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, msg);
+    assert.ok(r.stderr.trim().length > 0, msg);
+  }
+});
+
+test('check passes Assisted-by hosts for the new identities', () => {
+  const cases = [
+    ['CommandCodeBot <noreply@commandcode.ai>', 'Command Code:glm-5'],
+    ['AtomCode <noreply@atomgit.com>', 'AtomCode:glm5.3-flash'],
+    ['Doubao <noreply@doubao.com>', 'Doubao:Kimi K3.2 Flash'],
+  ];
+  for (const [coauthor, assisted] of cases) {
+    const msg = `feat: x\n\nCo-authored-by: ${coauthor}\nAssisted-by: ${assisted}\n`;
+    const r = run(['check', '--require-assisted-by', '--message', '-'], msg);
+    assert.equal(r.status, 0, `${coauthor} / ${assisted}: ${r.stderr}`);
+  }
+});
+
 test('fix distinguishes Copilot CLI/App from the legacy GitHub Copilot identity', () => {
   const bot = run(['fix', '--message', '-'], 'fix: x\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n');
   assert.equal(bot.stdout, 'fix: x\n\nCo-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>\n');

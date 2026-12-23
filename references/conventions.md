@@ -112,7 +112,7 @@ Some hosts do write a `Co-authored-by` line, but no single `Name <email>` is the
 | CatPaw (Meituan) | `catpaw@meituan.com`, `noreply@meituan.com` (shared with other Meituan agents), `noreply@catpaw.ai`, and the undeliverable `auto-fix@catpaw.local`. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20CatPaw%22 — 170 public commits |
 | OmO | `noreply@omo.ai`, `omo@opencode.ai`, `noreply@omo` (no domain), personal logins. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20OmO%22 — 382 public commits |
 | ACode | `ACode <noreply@acode.dev>`, unlinked, nearly all from one repository; whether this is AStudio is unconfirmed. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20ACode%22 — 162 public commits |
-| Command Code, JoyCode, PI-Desktop, Claude Science, DevEco Code | A name without an email, or a `.local` / `localhost` address: nothing GitHub can parse. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Command%20Code%22 — 67 public commits, all without an email |
+| JoyCode, PI-Desktop, Claude Science, DevEco Code | A name without an email, or a `.local` / `localhost` address: nothing GitHub can parse. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Command%20Code%22 — 67 public commits, all without an email (that spelling belongs to Command Code, which writes `CommandCodeBot <noreply@commandcode.ai>` and now has its own registry entry) |
 | Prime Agent | `noreply@github.com`, which is registered to GitHub's own `web-flow` account; listed in `misattributed`. | https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Prime%20Agent%22 — 806 public commits |
 
 ### Hosts that credit another product's account

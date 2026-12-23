@@ -1,6 +1,6 @@
 {
   "schemaVersion": 5,
-  "updated": "2026-12-19",
+  "updated": "2026-12-23",
   "notes": "linked=verified means the email was observed producing a linked contributor in a real repository's Contributors list or commit page; documented means an official doc, vendor source code, or community test record exists; inferred means the email is unproven. sources must be checkable: official docs, vendor source files, or concrete community examples. checkedAt is the date the entry was last reviewed, not proof of linkage. A note marks caveats such as community-convention identities that the tool itself does not write. A product can have more than one entry when it writes more than one GitHub identity; the trailer email selects the entry. Optional emails lists alternate addresses the vendor has used — all are treated as that agent during resolution. Optional assistedBy is the host string for the Assisted-by trailer when it differs from the product name. Optional link records whether the email is bound to a GitHub account: status is linked (with the account login), unlinked (observed resolving to no account), or unknown, and its checkedAt is the date of that observation. Several entries may share one email when real commits show each product writes it (an OEM agent on its parent's identity): the display name selects the entry. misattributed lists addresses that resolve to someone else's GitHub account; never normalize a trailer toward them.",
   "agents": [
     {
@@ -854,6 +854,55 @@
       ],
       "note": "Observed in public commits on the deepseek.com domain; origin unconfirmed, and the address is not linked to any account.",
       "checkedAt": "2026-12-19"
+    },
+    {
+      "id": "command-code",
+      "name": "CommandCodeBot",
+      "email": "noreply@commandcode.ai",
+      "aliases": ["commandcodebot", "command code", "commandcode"],
+      "patterns": ["^(command[ -]?code|commandcodebot)( ?cli)?$"],
+      "assistedBy": "Command Code",
+      "linked": "verified",
+      "link": { "status": "linked", "account": "CommandCodeBot", "checkedAt": "2026-12-23" },
+      "sources": [
+        "https://unpkg.com/command-code@1.88.2/dist/cli.mjs — vendor CLI source: when includeCoAuthoredBy is set (default), it appends Co-authored-by: CommandCodeBot <noreply@commandcode.ai>",
+        "https://api.github.com/search/commits?q=%22noreply%40commandcode.ai%22 — 128,164 public commits match; CommandCodeBot <noreply@commandcode.ai> is the dominant line (30 of the 30 sampled)",
+        "https://github.com/alondero/buildmesh/commit/c3ef1bfa694c84d957cd8795d664669866acd4bb — observed 2026-12-23: noreply@commandcode.ai links to the CommandCodeBot account (GitHub GraphQL authors.user)"
+      ],
+      "note": "Vendor CLI default writes CommandCodeBot rather than Command Code; normalization folds Command Code / command-code spellings to CommandCodeBot, while Assisted-by uses the Command Code product name. noreply@commandcode.ai links to the CommandCodeBot account (2026-12-23).",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "id": "atomcode",
+      "name": "AtomCode",
+      "email": "noreply@atomgit.com",
+      "aliases": ["atomcode", "atom code", "atom-code"],
+      "patterns": ["^atom[ -]?code( ?cli)?$"],
+      "linked": "verified",
+      "link": { "status": "linked", "account": "ag-atomcode", "checkedAt": "2026-12-23" },
+      "sources": [
+        "https://atomgit.com/atomgit_atomcode/atomcode — official AtomCode repository; bundled system prompt in atomcode instructs HEREDOC commits with Co-Authored-By: AtomCode (<model>) <noreply@atomgit.com>",
+        "https://api.github.com/search/commits?q=%22noreply%40atomgit.com%22 — 34,909 public commits match; AtomCode (<model>) <noreply@atomgit.com> dominates (30 of the 30 sampled, e.g. AtomCode (lumen-alpha))",
+        "https://github.com/Arishbutt01/freellmapi/commit/1af04fb6d24273280c035ee26208a4b3e3aaec30 — observed 2026-12-23: noreply@atomgit.com links to the ag-atomcode account (GitHub GraphQL authors.user)"
+      ],
+      "note": "Observed in public commits and linking to the ag-atomcode account (2026-12-23). AtomCode writes the active model in parentheses (e.g. AtomCode (lumen-alpha)); normalization strips the parenthetical and reports the model in the fix notes — carry it into Assisted-by.",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "id": "doubao",
+      "name": "Doubao",
+      "email": "noreply@doubao.com",
+      "aliases": ["doubao", "豆包", "doubao work"],
+      "patterns": ["^doubao([ -](work|code|cli|agent))?$", "^doubao[- ]?seed[- ]?[\\w.-]+$"],
+      "linked": "documented",
+      "link": { "status": "unlinked", "checkedAt": "2026-12-23" },
+      "sources": [
+        "https://api.github.com/search/commits?q=%22noreply%40doubao.com%22 — 216 public commits match; Doubao, model-name forms (Doubao-Seed-2.1) and 豆包 circulate on this address",
+        "https://github.com/ammelsayed/ammelsayed.github.io/commit/c7b113a159b344dc098007091e2454596ac770c0 — observed 2026-12-23: noreply@doubao.com is not linked to any account (GitHub GraphQL authors.user null)",
+        "https://github.com/baiwumm/agent-site-templates/commit/fa3d1ce2becf4e68455c3184de1ba33175d4f4b4 — observed trailer: Co-authored-by: Doubao <noreply@doubao.com> with Assisted-by: Doubao:Kimi K3.2 Flash"
+      ],
+      "note": "Observed in public commits on noreply@doubao.com; origin unconfirmed, and the address is not linked to any account (GitHub GraphQL authors.user null) as of 2026-12-23. Model-name spellings (e.g. Doubao-Seed-2.1) fold to Doubao and the model belongs in Assisted-by. Doubao Work is installed locally. Variants on doubao@bytedance.com and the placeholder noreply@doubao.invalid are deliberately not alternate emails.",
+      "checkedAt": "2026-12-23"
     }
   ],
   "misattributed": [
