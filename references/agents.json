@@ -1,6 +1,6 @@
 {
   "schemaVersion": 4,
-  "updated": "2026-12-02",
+  "updated": "2026-12-23",
   "notes": "linked=verified means the email was observed producing a linked contributor in a real repository's Contributors list or commit page; documented means an official doc, vendor source code, or community test record exists; inferred means the email is unproven. sources must be checkable: official docs, vendor source files, or concrete community examples. checkedAt is the date the entry was last reviewed, not proof of linkage. A note marks caveats such as community-convention identities that the tool itself does not write. A product can have more than one entry when it writes more than one GitHub identity; the trailer email selects the entry. Optional emails lists alternate addresses the vendor has used — all are treated as that agent during resolution. Optional assistedBy is the host string for the Assisted-by trailer when it differs from the product name.",
   "agents": [
     {
@@ -195,14 +195,14 @@
       "id": "kimi",
       "name": "Kimi",
       "email": "noreply@moonshot.cn",
-      "aliases": ["kimi", "kimi k3", "kimi-k3", "moonshot"],
-      "patterns": ["^(kimi|moonshot)([- ]?(k\\d[\\w.-]*|v\\d[\\w.-]*|for coding))?$"],
+      "aliases": ["kimi", "kimi code", "kimi-code", "kimi cli", "kimi k3", "kimi-k3", "moonshot"],
+      "patterns": ["^(kimi|moonshot)([- ]?(k\\d[\\w.-]*|v\\d[\\w.-]*|for coding|code|cli))?$"],
       "linked": "inferred",
       "sources": [
         "https://github.com/SilverRainZ/dotfiles/blob/master/agents/skills/model-co-authors/SKILL.md — community convention example"
       ],
-      "note": "Community-convention email, not an observed vendor default; unproven for account linkage. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits).",
-      "checkedAt": "2026-12-02"
+      "note": "Community-convention email, not an observed vendor default; unproven for account linkage. Not observed linking as of 2026-12-02 (GraphQL authors.user null on sampled public commits). Also covers Kimi Code desktop app and CLI spellings.",
+      "checkedAt": "2026-12-23"
     },
     {
       "id": "workbuddy",
@@ -526,6 +526,67 @@
       ],
       "note": "StepFun's coding-agent identity; the StepCode desktop app is code-signed by Shanghai StepFun Intelligent Technology. Observed trailers use the active model name (e.g. Step 5 Preview) more often than the product name, so normalization folds them to StepFun and the model belongs in Assisted-by. Whether the StepCode app writes the trailer by default is unconfirmed. Account linkage not observed as of 2026-12-02.",
       "checkedAt": "2026-12-02"
+    },
+    {
+      "id": "command-code",
+      "name": "CommandCodeBot",
+      "email": "noreply@commandcode.ai",
+      "aliases": ["commandcodebot", "command code", "commandcode"],
+      "patterns": ["^(command[ -]?code|commandcodebot)( ?cli)?$"],
+      "assistedBy": "Command Code",
+      "linked": "verified",
+      "sources": [
+        "https://commandcode.ai — official Command Code product site",
+        "https://unpkg.com/command-code@1.88.2/dist/cli.mjs — vendor CLI source: when includeCoAuthoredBy is set (default), it appends Co-authored-by: CommandCodeBot <noreply@commandcode.ai>",
+        "https://github.com/xiufengsun/TokenTracker/commit/15ff4fd5e34050d54471c13cdf4a7a2ca522da20 — observed 2026-12-23: co-author links to the CommandCodeBot account (commit page authors login=CommandCodeBot; also many commits in juejin-cn/juejin-usage)"
+      ],
+      "note": "Vendor CLI default writes CommandCodeBot; normalization folds Command Code / command-code spellings to CommandCodeBot, while Assisted-by uses the Command Code product name. Observed linking to the CommandCodeBot account (2026-12-23).",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "id": "atomcode",
+      "name": "AtomCode",
+      "email": "noreply@atomgit.com",
+      "aliases": ["atomcode", "atom code", "atom-code"],
+      "patterns": ["^atom[ -]?code( ?cli)?$"],
+      "linked": "verified",
+      "sources": [
+        "https://atomgit.com/atomgit_atomcode/atomcode — official AtomCode repository; bundled system prompt in atomcode instructs HEREDOC commits with Co-Authored-By: AtomCode (<model>) <noreply@atomgit.com>",
+        "https://github.com/ag-atomcode — the GitHub account this co-author identity resolves to (profile name: AtomCode)",
+        "https://github.com/KKKKhazix/AIHOT/commit/a3e43495d139dd6704e9039b9dabc360d3cd442d — observed 2026-12-23: co-author links to the ag-atomcode account (commit page authors login=ag-atomcode, displayName AtomCode (glm5.3-flash))"
+      ],
+      "note": "Observed in public commits and linking to the ag-atomcode account (2026-12-23). AtomCode writes the model in parentheses (e.g. AtomCode (glm5.3-flash)); normalization strips the parenthetical and reports the model in the fix notes — it does not write Assisted-by automatically.",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "id": "deepseek-harness",
+      "name": "DeepSeek Harness",
+      "email": "noreply@deepseek.com",
+      "aliases": ["deepseek harness", "deepseek-harness", "dsh", "dsh-tui"],
+      "patterns": ["^deepseek[ -]harness( (desktop|cli|code))?$", "^dsh([- ]?(tui|cli|desktop))?$"],
+      "linked": "inferred",
+      "sources": [
+        "https://api.github.com/search/commits?q=%22noreply%40deepseek.com%22 — 103,375 public commits match the address as of 2026-12-23",
+        "https://github.com/baiwumm/token-usage/commit/6dc112ada84dd0ab58337c02ae4023e46d93908f — observed trailer: Co-authored-by: DeepSeek Harness <noreply@deepseek.com> with Assisted-by: DeepSeek Harness:deepseek-v4.1-flash",
+        "https://github.com/bext1998/VeriGuard/commit/f36f6920dd666946aa4306c85d11b75557586c3e — observed trailer from an unrelated account: Co-Authored-By: dsh-tui <noreply@deepseek.com>"
+      ],
+      "note": "Community-observed identity for DeepSeek Harness (DSH); account linkage unproven (commit-page authors login is null for noreply@deepseek.com as of 2026-12-23), and vendor source for the trailer template was not confirmed. The same address also appears as dsh-tui or a model name (e.g. DeepSeek V4.1 Flash); email-primary resolution folds these to DeepSeek Harness. The users.noreply.github.com variant deepseek-harness@users.noreply.github.com is deliberately excluded from emails because that login may belong to an unrelated person.",
+      "checkedAt": "2026-12-23"
+    },
+    {
+      "id": "doubao",
+      "name": "Doubao",
+      "email": "noreply@doubao.com",
+      "aliases": ["doubao", "doubao work", "doubao code"],
+      "patterns": ["^doubao([ -](work|code|cli|agent))?$"],
+      "linked": "inferred",
+      "sources": [
+        "https://api.github.com/search/commits?q=%22Co-authored-by%3A%20Doubao%22 — 1,032 public commits match Co-authored-by: Doubao as of 2026-12-23; noreply@doubao.com is a recurring domain form",
+        "https://github.com/baiwumm/agent-site-templates/commit/fa3d1ce2becf4e68455c3184de1ba33175d4f4b4 — observed trailer: Co-authored-by: Doubao <noreply@doubao.com> with Assisted-by: Doubao:Kimi K3.2 Flash",
+        "https://github.com/ammelsayed/ammelsayed.github.io/commit/c7b113a159b344dc098007091e2454596ac770c0 — observed trailer from an unrelated account: Co-authored-by: Doubao <noreply@doubao.com>"
+      ],
+      "note": "Community-observed identity for Doubao / Doubao Work; account linkage unproven (commit-page authors login is null for noreply@doubao.com as of 2026-12-23). Variants using doubao@bytedance.com or the RFC-invalid placeholder noreply@doubao.invalid also exist and are deliberately not listed as alternate emails. Doubao Work is installed and actively used locally.",
+      "checkedAt": "2026-12-23"
     }
   ]
 }
