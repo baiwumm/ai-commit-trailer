@@ -7,9 +7,15 @@ single maintainer, so short, focused changes are easiest to review.
 
 - Read [SKILL.md](SKILL.md) for the trailer format and registry discipline, and
   [AGENTS.md](AGENTS.md) for the repository's commit rules.
-- For a new agent identity, collect the exact `Co-authored-by` line, a public
-  commit URL, and a vendor doc or source URL. Do not invent an email; a tool
-  that writes no trailer belongs in `references/conventions.md`.
+- For a new agent identity, run `node scripts/normalize.mjs research <Product>` (it
+  needs the GitHub CLI): it prints the exact `Co-authored-by` line written in
+  public commits, a commit URL, and the account the address resolves to. Add a
+  vendor doc or source URL. Do not invent an email; a tool that writes no
+  trailer belongs in `references/conventions.md`.
+- For a detection signal in `references/detect.json`, cite the vendor document,
+  the vendor source line, or the observed session that shows the host sets the
+  variable for the commands it runs. A name another host sets as well, such as
+  `CLAUDE_PROJECT_DIR`, identifies nobody.
 - For a bug, include the command, input message, Node and git versions, and
   actual versus expected output.
 
