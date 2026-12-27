@@ -152,6 +152,8 @@ Checked and still not detectable: Kimi CLI, whose shell tool passes a cleaned co
 
 An agent with no listed variable is not detectable this way, and `detect` exits 1 for it exactly as for a person's terminal or a CI job. That is not evidence that no agent participated: decide from the product that ran the session, as the procedure in SKILL.md says. The process tree is not consulted, because a desktop app that runs agents also hosts terminals that people type in.
 
+`check --message` and `resolve` use the same signals as a second opinion, since the trailer is to name the product that ran the session. When exactly one host is visible and every AI co-author is another agent, `check` reports `session-host-mismatch` and names the detected host; `resolve` warns on stderr when the product asked for is not that host. The finding is a warning, because a session may commit work another agent did and an app-hosted terminal carries the app's variables whoever types there; `--strict` makes it a failure. A co-author that resolves to no registry entry is left alone, and a range is never compared: it holds many agents' commits.
+
 ## Keeping the registry current
 
 - Prefer `check --range` on real repositories over vendor lists: it shows the identities collaborators actually use, and every `unknown-agent` warning is a candidate.

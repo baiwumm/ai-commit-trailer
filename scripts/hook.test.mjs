@@ -9,6 +9,11 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'normalize.mjs');
 const SKILL_DIR = dirname(dirname(SCRIPT));
 
+// The hook's check compares the co-author with the agent session that runs
+// git commit, so the tests must not inherit the session of whoever runs them.
+const SIGNAL_NAMES = new Set(JSON.parse(readFileSync(join(SKILL_DIR, 'references', 'detect.json'), 'utf8')).agents.flatMap((signal) => signal.env));
+const NO_SESSION = Object.fromEntries(Object.entries(process.env).filter(([name]) => !SIGNAL_NAMES.has(name.toUpperCase())));
+
 function run(args, cwd) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', cwd });
 }
@@ -28,6 +33,8 @@ function runHook(path, msgPath, env) {
 
 const BAD = 'feat: x\n\nBody.\n\nCo-authored-by: Prime Agent <noreply@github.com>\n';
 const MISPLACED = 'fix: x\n\nCo-authored-by: Trae <trae-agent@users.noreply.github.com>\n\nBody.\n';
+// A WorkBuddy session that credits DeepSeek Harness, the agent its model is named after.
+const OTHER_HOST = 'chore: x\n\nCo-authored-by: DeepSeek Harness <noreply@deepseek.com>\nAssisted-by: DeepSeek Harness:deepseek-v4.1-flash\n';
 
 describe('hook', () => {
   let repo;
@@ -51,7 +58,7 @@ describe('hook', () => {
 
   // git runs hooks with the working directory set to the repository, so the
   // tests do the same.
-  const runHook = (path, msgPath, env) => spawnSync(bash, [path, msgPath], { encoding: 'utf8', env: env ?? process.env, cwd: repo });
+  const runHook = (path, msgPath, env) => spawnSync(bash, [path, msgPath], { encoding: 'utf8', env: env ?? NO_SESSION, cwd: repo });
 
   test('install writes a marked executable hook', () => {
     const r = run(['hook', '--install'], repo);
@@ -81,6 +88,17 @@ describe('hook', () => {
     assert.match(readFileSync(path, 'utf8'), /\n\nCo-authored-by: Trae <trae-agent@users\.noreply\.github\.com>\n$/);
   });
 
+  test('--strict blocks a commit that credits another agent than the session', { skip: !canRunHooks }, () => {
+    assert.equal(run(['hook', '--install', '--strict'], repo).status, 0);
+    const hook = join(gitDir, 'hooks', 'commit-msg');
+    chmodSync(hook, 0o755);
+    const path = msg('COMMIT_EDITMSG', OTHER_HOST);
+    const r = runHook(hook, path, { ...NO_SESSION, WORKBUDDY_PRODUCT_NAME: 'WorkBuddy AI' });
+    assert.equal(r.status, 1);
+    assert.match(r.stdout, /session-host-mismatch .*checked in a WorkBuddy session, but the AI co-author is DeepSeek Harness/);
+    assert.equal(readFileSync(path, 'utf8'), OTHER_HOST, 'a message check cannot repair must stay as written');
+  });
+
   test('--warn reports but lets the commit through', { skip: !canRunHooks }, () => {
     assert.equal(run(['hook', '--install', '--warn', '--no-fix'], repo).status, 0);
     const hook = join(gitDir, 'hooks', 'commit-msg');
@@ -104,7 +122,7 @@ describe('hook', () => {
   test('a missing node or skill lets the commit through', { skip: !canRunHooks }, () => {
     const hook = join(gitDir, 'hooks', 'commit-msg');
     const path = msg('COMMIT_EDITMSG', BAD);
-    const bare = { ...process.env, PATH: '' };
+    const bare = { ...NO_SESSION, PATH: '' };
     assert.equal(runHook(hook, path, bare).status, 0);
     assert.equal(runHook(hook, join(repo, 'no-such-msg'), bare).status, 0);
   });
