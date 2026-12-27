@@ -1,7 +1,7 @@
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync, copyFileSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -497,6 +497,27 @@ test('unknown flags and extra arguments are errors, not silence', () => {
   assert.match(typo.stderr, /Unknown argument/);
   const extra = run(['list', 'foo']);
   assert.equal(extra.status, 2);
+});
+
+test('the script runs when its skill directory is reached through a link', () => {
+  // The skills CLI links the skill into each agent's folder, and Node resolves
+  // this module to its real path; compared with argv[1] as given, main() never
+  // ran and every command silently exited 0.
+  const dir = mkdtempSync(join(tmpdir(), 'ai-commit-trailer-link-'));
+  const link = join(dir, 'ai-commit-trailer');
+  try {
+    symlinkSync(dirname(dirname(SCRIPT)), link, 'junction');
+    const script = join(link, 'scripts', 'normalize.mjs');
+    const gate = spawnSync(process.execPath, [script, 'check', '--message', '-'], { input: 'fix: x\n\nCo-authored-by: ZCode\n', encoding: 'utf8', env: NO_SESSION });
+    assert.equal(gate.status, 1, 'a broken trailer must still fail through a link');
+    assert.match(gate.stdout, /missing-email/);
+    const ok = spawnSync(process.execPath, [script, 'check', '--message', '-'], { input: CLEAN, encoding: 'utf8', env: NO_SESSION });
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(ok.stdout.trim(), 'OK');
+  } finally {
+    if (existsSync(link)) unlinkSync(link);
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('a broken registry exits 2 with a readable message, not a stack', () => {

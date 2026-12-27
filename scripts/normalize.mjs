@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // ai-commit-trailer: validate and normalize AI attribution trailers in commit messages.
 // Only trailer lines are touched; prose and history are never rewritten.
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -1225,6 +1225,20 @@ function main(argv) {
 
 export { loadRegistry, resolveAgent, classifyCoAuthor, humanLike, parseMessage, checkMessage, fixMessage, tallyCoAuthors, pickAddresses, linkOn, citedCommits, authorsQuery, researchReport, researchRecheck, detectAgent, detectHost, sessionHost };
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Is this module the script Node was told to run? A skill directory is usually
+// reached through a link (the skills CLI links it into each agent's folder),
+// and Node resolves the module to its real path while argv[1] stays the link,
+// so both spellings are accepted; otherwise main() never ran and every
+// command silently exited 0.
+function isEntryPoint() {
+  if (!process.argv[1]) return false;
+  try {
+    return [process.argv[1], realpathSync(process.argv[1])].some((path) => import.meta.url === pathToFileURL(path).href);
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
   process.exit(main(process.argv.slice(2)));
 }
