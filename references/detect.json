@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updated": "2026-12-19",
+  "updated": "2026-12-27",
   "notes": "One entry per agent host that sets session variables in the environment of the commands it runs. `detect` reads only whether a name is set, never its value. List a name only when the host's documentation, its source, or an observed session shows it sets the name for its own commands, and never a name another host sets as well: CLAUDE_PROJECT_DIR and CLAUDE_CODE_SESSION_ID are Claude Code compatibility names that other hosts set too, and AGENT and AI_AGENT carry the host in their value. Each entry names a registry id and cites checkable sources.",
   "agents": [
     {
@@ -114,6 +114,14 @@
         "https://github.com/RooCodeInc/Roo-Code/blob/main/src/integrations/terminal/Terminal.ts — ROO_ACTIVE=true is put in the environment of the VS Code terminals Roo Code creates"
       ],
       "note": "Only with the VS Code terminal provider; the execa provider runs commands with an unmarked environment (src/integrations/terminal/ExecaTerminalProcess.ts). The variable shows where the command runs, not who typed it: a person typing in a terminal the extension created looks the same as the agent."
+    },
+    {
+      "id": "workbuddy",
+      "env": ["WORKBUDDY_PRODUCT_NAME", "WORKBUDDY_APP_NAME", "WORKBUDDY_DATA_FOLDER_NAME"],
+      "sources": [
+        "observed 2026-12-25 (UTC) in a WorkBuddy AI desktop session on Windows: a Bash-tool command run by the agent had WORKBUDDY_PRODUCT_NAME, WORKBUDDY_APP_NAME and WORKBUDDY_DATA_FOLDER_NAME set, among other WORKBUDDY_* names"
+      ],
+      "note": "The same command's environment carried CodeBuddy-family names too (CODEBUDDY_HOST, CODEBUDDY_ENV_FILE, CODEBUDDY_PROJECT_CONFIG_DIR and more), so those names cannot tell WorkBuddy from CodeBuddy; only WORKBUDDY_* names are listed. The names look like the desktop app's process environment rather than a per-command marker (WORKBUDDY_APP_PATH and WORKBUDDY_IS_PACKAGED were set as well), so a terminal the app hosts may carry them too: where a command runs, not necessarily who typed it. Only the international build was observed; its convention is noreply@workbuddy.ai, the registry's alternate address, while detect prints the primary one."
     }
   ]
 }

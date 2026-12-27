@@ -56,6 +56,11 @@ describe('references/detect.json', () => {
     const listed = signals.flatMap((signal) => signal.env);
     for (const shared of ['CLAUDE_PROJECT_DIR', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_SESSION_ID', 'GEMINI_PROJECT_DIR', 'AGENT', 'AI_AGENT']) assert.ok(!listed.includes(shared), shared);
   });
+
+  test('keeps WorkBuddy on WORKBUDDY_ names only, because its sessions set CodeBuddy names too', () => {
+    // Observed 2026-12-25: a WorkBuddy command carried CODEBUDDY_HOST, CODEBUDDY_ENV_FILE and more, so those names cannot tell the two hosts apart.
+    for (const name of signals.find((signal) => signal.id === 'workbuddy').env) assert.match(name, /^WORKBUDDY_/, name);
+  });
 });
 
 // --- detection ---
@@ -108,6 +113,7 @@ describe('detectHost', () => {
       [{ PI_SESSION_ID: 's' }, 'Co-authored-by: pi <noreply@pi.dev>'],
       [{ CLINE_ACTIVE: 'true' }, 'Co-authored-by: Cline <noreply@cline.bot>'],
       [{ ROO_ACTIVE: 'true' }, 'Co-authored-by: Roo Code <noreply@roocode.com>'],
+      [{ WORKBUDDY_PRODUCT_NAME: 'WorkBuddy AI' }, 'Co-authored-by: WorkBuddy <noreply@workbuddy.cn>'],
     ]) {
       assert.equal(detect({}, vars).out, line, Object.keys(vars)[0]);
     }

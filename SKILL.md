@@ -27,7 +27,7 @@ Never put a model name inside the `Co-authored-by` name. `Trae (GLM-4.6)` become
 
 ## Procedure
 
-1. Decide which agent actually did the work. Use the agent that ran the session, not every tool that touched a file. In a command the agent itself runs, `detect` answers this from the session's variables; otherwise decide from the product that ran the session.
+1. Decide which agent actually did the work. Use the agent that ran the session, not every tool that touched a file. In a command the agent itself runs, `detect` answers this from the session's variables — run it before deciding by hand; otherwise decide from the product that ran the session. The model's vendor is not the agent (a DeepSeek model inside WorkBuddy is WorkBuddy, `Assisted-by: WorkBuddy:<model>`), and neither is a trailer copied from an earlier commit: take the host from the session's own prompt or UI, not from the repository's history.
 2. Resolve its canonical identity in `references/agents.json` (or run `resolve`, below). Match by product, not by the string the tool happened to write; when a product has several identities, the trailer's email selects the right one.
 3. Compose both trailers: product name plus registry email in `Co-authored-by`, `host:model` in `Assisted-by`. The model name comes from the user or the UI; ask when unknown, never guess.
 4. Save the message to a file, run `check` on it, and apply `fix` or edit by hand until `check` exits 0. That exit code is the completion criterion for the message.
