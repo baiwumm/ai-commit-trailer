@@ -328,7 +328,7 @@ function hostMatchesAgent(value, agents) {
 }
 
 function checkMessage(label, text, registry, opts = {}) {
-  const { strict = false, requireAssistedBy = false } = opts;
+  const { strict = false, requireAssistedBy = false, host } = opts;
   const level = (code) => (requireAssistedBy && DISCLOSURE_CODES.has(code) ? 'error' : 'warn');
   const { trailer, strays, nearMiss } = parseMessage(text);
   const issues = [];
@@ -375,6 +375,15 @@ function checkMessage(label, text, registry, opts = {}) {
         issues.push(['warn', 'wrong-trailer-key', `${clip(entry.raw)} — this key spelling is not parsed; use Co-authored-by`]);
       }
     }
+  }
+
+  // The session that runs the check is the surest sign of who did the work.
+  // When exactly one is visible and every AI co-author is another agent, the
+  // trailer more likely followed a model name or an earlier commit. A co-author
+  // that resolves to no registry entry cannot be compared, so it is left alone.
+  if (host && aiIds.size > 0 && !aiIds.has(host.id)) {
+    issues.push(['warn', 'session-host-mismatch',
+      `${label} — this message is checked in a ${host.name} session, but the AI co-author is ${aiAgents.map((a) => a.name).join(', ')}; the trailer names the product that ran the session (${host.name} <${host.email}>)`]);
   }
 
   // An unregistered noreply or role mailbox cannot be validated, but it is not a
@@ -585,7 +594,7 @@ function guardWrite(file) {
   return true;
 }
 
-function resolveProduct(name, registry, model) {
+function resolveProduct(name, registry, model, host) {
   const { agent, ambiguous } = resolveAgent(name, '', registry);
   if (ambiguous) {
     console.error(`"${name}" matches several registry identities:`);
@@ -596,6 +605,9 @@ function resolveProduct(name, registry, model) {
   if (!agent) {
     console.error(`"${name}" is not in the registry. If it writes no trailer, list it in references/conventions.md instead; see SKILL.md for the evidence rules.`);
     return 2;
+  }
+  if (host && host.id !== agent.id) {
+    console.error(`# warning: this command runs in a ${host.name} session, but you asked for ${agent.name}; the trailer names the product that ran the session, so keep these lines only if ${agent.name} did the work`);
   }
   return printTrailers(agent, model);
 }
@@ -916,6 +928,24 @@ function detectAgent(env, signals) {
     .filter((hit) => hit.via.length > 0);
 }
 
+// The one agent whose session runs this command, as detect sees it: undefined
+// when no session or several are visible, because then the host that ran the
+// command is not for the tool to decide.
+function sessionHost(env, signals, registry) {
+  const hits = detectAgent(env, signals);
+  return hits.length === 1 ? registry.find((a) => a.id === hits[0].id) : undefined;
+}
+
+// check and resolve take the session as a second opinion only, so signals that
+// cannot be read leave them as they were; detect reports the broken file.
+function optionalSignals() {
+  try {
+    return JSON.parse(readFileSync(DETECT_PATH, 'utf8')).agents;
+  } catch {
+    return [];
+  }
+}
+
 function detectHost({ model, json }, env, registry, out, err, signals = loadSignals()) {
   const hits = detectAgent(env, signals);
   const status = hits.length === 0 ? 'none' : hits.length === 1 ? 'detected' : 'ambiguous';
@@ -1034,7 +1064,8 @@ function hookCommand(opts, skillDir = join(SCRIPT_DIR, '..')) {
 function usage() {
   console.log(`ai-commit-trailer
 
-  check --message <file|->            Validate one commit message
+  check --message <file|->            Validate one commit message, and compare its co-author with the
+                                       agent session that runs the check (warned; an error with --strict)
   check --range <rev-range>           Validate a set of commits (e.g. origin/main..HEAD)
   fix   --message <file|->            Normalize one commit message, print to stdout
   fix   --message <file> --write      Rewrite the file in place (must sit inside the git directory)
@@ -1128,7 +1159,7 @@ function main(argv) {
 
   if (command === 'resolve') {
     if (positionals.length === 0) { usage(); return 2; }
-    return resolveProduct(positionals[0], registry, opts.model);
+    return resolveProduct(positionals[0], registry, opts.model, sessionHost(process.env, optionalSignals(), registry));
   }
 
   if (command === 'check') {
@@ -1141,7 +1172,10 @@ function main(argv) {
     if (opts.range) return checkRange(opts.range, registry, checkOpts) ? 0 : 1;
     if (!opts.message) { usage(); return 2; }
     const label = opts.message === '-' ? 'stdin' : opts.message;
-    const { issues, failed, errors, warns } = checkMessage(label, readInput(opts.message), registry, checkOpts);
+    // A range holds many agents' commits, so only one message is compared with
+    // the session that runs the check.
+    const host = sessionHost(process.env, optionalSignals(), registry);
+    const { issues, failed, errors, warns } = checkMessage(label, readInput(opts.message), registry, { ...checkOpts, host });
     for (const [lvl, code, detail] of issues.filter(([l]) => checkOpts.verbose || l !== 'info')) {
       console.log(`${lvl.padEnd(5)}  ${code.padEnd(28)}  ${detail}`);
     }
@@ -1189,7 +1223,7 @@ function main(argv) {
   return 2;
 }
 
-export { loadRegistry, resolveAgent, classifyCoAuthor, humanLike, parseMessage, checkMessage, fixMessage, tallyCoAuthors, pickAddresses, linkOn, citedCommits, authorsQuery, researchReport, researchRecheck, detectAgent, detectHost };
+export { loadRegistry, resolveAgent, classifyCoAuthor, humanLike, parseMessage, checkMessage, fixMessage, tallyCoAuthors, pickAddresses, linkOn, citedCommits, authorsQuery, researchReport, researchRecheck, detectAgent, detectHost, sessionHost };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   process.exit(main(process.argv.slice(2)));

@@ -5,13 +5,19 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRegistry, resolveAgent, classifyCoAuthor, checkMessage, fixMessage } from './normalize.mjs';
+import { loadRegistry, resolveAgent, classifyCoAuthor, checkMessage, fixMessage, sessionHost } from './normalize.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'normalize.mjs');
 const registry = loadRegistry();
+const signals = JSON.parse(readFileSync(join(dirname(SCRIPT), '..', 'references', 'detect.json'), 'utf8')).agents;
+
+// check --message compares the co-author with the agent session that runs it,
+// so a child process must not inherit the session of whoever runs the tests.
+const SIGNAL_NAMES = new Set(signals.flatMap((signal) => signal.env));
+const NO_SESSION = Object.fromEntries(Object.entries(process.env).filter(([name]) => !SIGNAL_NAMES.has(name.toUpperCase())));
 
 function run(args, input, opts = {}) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { input, encoding: 'utf8', ...opts });
+  return spawnSync(process.execPath, [SCRIPT, ...args], { input, encoding: 'utf8', env: NO_SESSION, ...opts });
 }
 
 const T = 'trae-agent@users.noreply.github.com';
@@ -181,6 +187,74 @@ test('check reports dependency bots as info, not warnings', () => {
 test('check flags an Assisted-by host that matches no AI co-author', () => {
   const r = run(['check', '--message', '-'], `fix: x\n\nCo-authored-by: Trae <${T}>\nAssisted-by: Claude Code:Opus\n`);
   assert.match(r.stdout, /assisted-by-host-mismatch/);
+});
+
+// --- the agent session that runs the check ---
+
+// A WorkBuddy session driven by a DeepSeek model that credits DeepSeek Harness:
+// the host taken from the model or from an earlier commit, not from the session.
+const IN_WORKBUDDY = { WORKBUDDY_PRODUCT_NAME: 'WorkBuddy AI' };
+const WRONG_HOST = 'chore: x\n\nCo-authored-by: DeepSeek Harness <noreply@deepseek.com>\nAssisted-by: DeepSeek Harness:deepseek-v4.1-flash\n';
+const OWN_HOST = 'chore: x\n\nCo-authored-by: WorkBuddy <noreply@workbuddy.cn>\nAssisted-by: WorkBuddy:DeepSeek-V4.1-Flash\n';
+
+test('check --message compares the co-author with the agent session that runs it', () => {
+  const env = { ...NO_SESSION, ...IN_WORKBUDDY };
+  const r = run(['check', '--message', '-'], WRONG_HOST, { env });
+  assert.equal(r.status, 0, 'a warning on its own does not fail the check');
+  assert.match(r.stdout, /warn\s+session-host-mismatch\s+stdin — this message is checked in a WorkBuddy session, but the AI co-author is DeepSeek Harness; the trailer names the product that ran the session \(WorkBuddy <noreply@workbuddy\.cn>\)/);
+  assert.equal(run(['check', '--message', '-', '--strict'], WRONG_HOST, { env }).status, 1, '--strict fails on it');
+  const own = run(['check', '--message', '-'], OWN_HOST, { env });
+  assert.equal(own.status, 0);
+  assert.doesNotMatch(own.stdout, /session-host-mismatch/);
+});
+
+test('check --message compares only when exactly one session is visible', () => {
+  const terminal = run(['check', '--message', '-'], WRONG_HOST);
+  assert.equal(terminal.status, 0);
+  assert.doesNotMatch(terminal.stdout, /session-host-mismatch/, 'a person\'s terminal and a CI job name no host');
+  const nested = run(['check', '--message', '-'], WRONG_HOST, { env: { ...NO_SESSION, ...IN_WORKBUDDY, ZCODE_SESSION_ID: 's' } });
+  assert.equal(nested.status, 0);
+  assert.doesNotMatch(nested.stdout, /session-host-mismatch/, 'two visible sessions leave the host undecided');
+});
+
+test('resolve warns when the session runs another agent', () => {
+  const env = { ...NO_SESSION, ...IN_WORKBUDDY };
+  const other = run(['resolve', 'DeepSeek Harness', '--model', 'deepseek-v4.1-flash'], undefined, { env });
+  assert.equal(other.status, 0, 'the lookup itself is not wrong');
+  assert.equal(other.stdout, 'Co-authored-by: DeepSeek Harness <noreply@deepseek.com>\nAssisted-by: DeepSeek Harness:deepseek-v4.1-flash\n');
+  assert.match(other.stderr, /# warning: this command runs in a WorkBuddy session, but you asked for DeepSeek Harness; the trailer names the product that ran the session/);
+  const own = run(['resolve', 'WorkBuddy', '--model', 'DeepSeek-V4.1-Flash'], undefined, { env });
+  assert.equal(own.stdout, 'Co-authored-by: WorkBuddy <noreply@workbuddy.cn>\nAssisted-by: WorkBuddy:DeepSeek-V4.1-Flash\n');
+  assert.doesNotMatch(own.stderr, /# warning/);
+});
+
+test('sessionHost returns the one visible agent, and nothing otherwise', () => {
+  assert.equal(sessionHost({ WORKBUDDY_PRODUCT_NAME: 'WorkBuddy AI', PATH: '/bin' }, signals, registry)?.id, 'workbuddy');
+  assert.equal(sessionHost({}, signals, registry), undefined);
+  assert.equal(sessionHost({ WORKBUDDY_PRODUCT_NAME: 'x', ZCODE_SESSION_ID: 's' }, signals, registry), undefined, 'several sessions leave the host undecided');
+  assert.equal(sessionHost({ GHOST_ID: '1' }, signals, [{ id: 'ghost', env: ['GHOST_ID'] }], registry), undefined, 'a signal without a registry entry names no host');
+});
+
+test('checkMessage judges the co-author against the session only where it can', () => {
+  const workbuddy = registry.find((a) => a.id === 'workbuddy');
+  const harness = registry.find((a) => a.id === 'deepseek-harness');
+  const mismatches = (text, host) => checkMessage('stdin', text, registry, { host }).issues.filter(([, code]) => code === 'session-host-mismatch');
+
+  assert.deepEqual(mismatches(WRONG_HOST, workbuddy), [
+    ['warn', 'session-host-mismatch', 'stdin — this message is checked in a WorkBuddy session, but the AI co-author is DeepSeek Harness; the trailer names the product that ran the session (WorkBuddy <noreply@workbuddy.cn>)'],
+  ]);
+  assert.equal(checkMessage('stdin', WRONG_HOST, registry, { host: workbuddy }).failed, false);
+  assert.equal(checkMessage('stdin', WRONG_HOST, registry, { host: workbuddy, strict: true }).failed, true);
+  assert.equal(mismatches(WRONG_HOST, harness).length, 0, 'the session\'s own agent is no mismatch');
+  assert.equal(mismatches(OWN_HOST, workbuddy).length, 0);
+  assert.equal(mismatches(`${WRONG_HOST}Co-authored-by: WorkBuddy <noreply@workbuddy.cn>\n`, workbuddy).length, 0, 'the host among several AI co-authors is enough');
+  for (const [line, why] of [
+    ['Some Agent <agent@unknown.dev>', 'an unregistered agent has no entry to compare'],
+    ['Claude <claude.dupont@example.com>', 'a possible human is not an agent'],
+  ]) {
+    assert.equal(mismatches(`chore: x\n\nCo-authored-by: ${line}\n`, workbuddy).length, 0, why);
+  }
+  assert.equal(mismatches('chore: x\n\nBody.\n', workbuddy).length, 0, 'a human-only commit');
 });
 
 test('check does not demand Assisted-by for human-only co-authors', () => {
@@ -887,6 +961,14 @@ describe('check --range on a real repository', () => {
     const r = spawnSync(process.execPath, [SCRIPT, 'check', '--range', 'HEAD~1'], { encoding: 'utf8', cwd: dir });
     assert.equal(r.status, 0);
     assert.match(r.stdout, /0 failed/);
+  });
+
+  test('does not compare the commits with the agent session that runs it', () => {
+    // A range holds many agents' commits; only one message is compared with the session.
+    const r = spawnSync(process.execPath, [SCRIPT, 'check', '--range', 'HEAD~1'], { encoding: 'utf8', cwd: dir, env: { ...NO_SESSION, WORKBUDDY_PRODUCT_NAME: 'WorkBuddy AI' } });
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /0 failed/);
+    assert.doesNotMatch(r.stdout, /session-host-mismatch/);
   });
 
   test('exits 2 on an invalid range', () => {
